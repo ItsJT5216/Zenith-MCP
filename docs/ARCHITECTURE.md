@@ -505,14 +505,11 @@ Zero-dependency TypeScript compression codec library.
 | `sagerank.ts` | `SageRank` — multi-signal importance ranking for text segments |
 | `bmx-plus.ts` | `BMXPlus` — custom BM25 variant for high-speed text relevance scoring |
 | `string-codec.ts` | `StringCodec` — multi-strategy string encoding |
-| `budget.ts` | `BudgetAllocator` — proportional token/character budget distribution |
 | `dedup.ts` | Near-duplicate detection and removal |
 | `config.ts` | Configuration types |
 | `presets.ts` | Profiles: compact, balanced, verbose |
 | `router.ts` | Content-type routing for compression strategy selection |
 | `encoder.ts` | Encoder abstraction with caching |
-| `types.ts` | Core types |
-| `utils.ts` | Shared utilities |
 
 ### BMX-Plus
 

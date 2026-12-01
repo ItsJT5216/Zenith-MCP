@@ -279,7 +279,6 @@ Do not make a fake baby version of something that already exists. The repo alrea
 
 - SageRank (block centrality): `packages/zenith-toon/src/sagerank.ts`
 - BMX+ (lexical line ranking): `packages/zenith-toon/src/bmx-plus.ts`
-- Budget logic: `packages/zenith-toon/src/budget.ts`
 - The removal gate + selection DP + `verifyOutput`: `packages/zenith-toon/src/removal.ts`
 - Entry / chain ignition: `packages/zenith-toon/src/compress-source.ts`
 - Public boundary (`compressFile`, `compressSource` export): `packages/zenith-toon/src/index.ts`

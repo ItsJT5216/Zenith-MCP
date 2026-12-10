@@ -450,3 +450,57 @@ describe('applyEditList batch shift ledger', () => {
         expect(result.workingContent).not.toContain('    return y * 2;');
     });
 });
+
+describe('mixed-mode original-coordinate batch targeting', () => {
+    const names = ['alpha', 'beta', 'gamma'];
+    const oldBody = '    // old\n    return x;';
+    const bodies = [
+        '    // expanded A\n    // expanded B\n    // expanded C\n    // expanded D\n    // expanded E\n    return x + 1;',
+        '    return x + 2;',
+        '    // changed\n    return x + 3;',
+    ];
+    const wrap = (name, body) => 'function ' + name + '(x) {\n' + body + '\n}';
+    const original = names.map(name => wrap(name, oldBody)).join('\n\n') + '\n';
+    const expected = names.map((name, i) => wrap(name, bodies[i])).join('\n\n') + '\n';
+    const modes = ['block', 'symbol', 'content'];
+    const orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+
+    it.each(modes.flatMap(a => modes.flatMap(b => modes.map(c => [a,b,c]))))(
+        'targets the intended repeated body for %s / %s / %s in every order',
+        async (a,b,c) => {
+            fs.writeFileSync(testFilePath, original);
+            const selected = [a,b,c];
+            const edits = names.map((name, i) => {
+                const nearLine = 5 * i + 2;
+                if (selected[i] === 'symbol') return { mode: 'symbol', symbol: name, newText: wrap(name, bodies[i]), nearLine: nearLine - 1 };
+                if (selected[i] === 'block') return { mode: 'block', block_start: '    // old', block_end: '    return x;', replacement_block: bodies[i], nearLine };
+                return { mode: 'content', oldContent: oldBody, newContent: bodies[i], nearLine };
+            });
+            for (const order of orders) {
+                const result = await applyEditList(original, order.map(i => edits[i]), { filePath: testFilePath, isBatch: true });
+                expect(result.errors, 'order: ' + order.join(',')).toEqual([]);
+                expect(result.workingContent, 'order: ' + order.join(',')).toBe(expected);
+            }
+        },
+    );
+});
+
+describe('zero-width insertion in a mixed batch', () => {
+    it('inserts before a symbol without poisoning its original first line', async () => {
+        const result = await applyEditList(twoFnSource, [
+            { mode: 'content', oldContent: '', newContent: '// before beta\n', nearLine: 5 },
+            { mode: 'symbol', symbol: 'beta', newText: 'function beta(y) {\n    return y * 3;\n}' },
+        ], { filePath: testFilePath, isBatch: true });
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe(twoFnSource.replace('function beta(y)', '// before beta\nfunction beta(y)').replace('return y * 2;', 'return y * 3;'));
+    });
+
+    it('an empty no-op does not invalidate the following symbol edit', async () => {
+        const result = await applyEditList(twoFnSource, [
+            { mode: 'content', oldContent: '', newContent: '', nearLine: 5 },
+            { mode: 'symbol', symbol: 'beta', newText: 'function beta(y) {\n    return y * 3;\n}' },
+        ], { filePath: testFilePath, isBatch: true });
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe(twoFnSource.replace('return y * 2;', 'return y * 3;'));
+    });
+});

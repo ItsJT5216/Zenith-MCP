@@ -441,3 +441,12 @@ The goal is to align the codebase with the intended design in these files. Agent
 ### Performance Is Correctness
 
 N+1 queries, missing statement caching, unbounded operations with no size cap — these are bugs, not polish. They degrade the system for real use and get fixed alongside everything else. There is no deferring a performance issue. (Memory bounds matter specifically: the selection DP is bounded by construction — see the `fen` bitset/tight-window design and the adaptive net-axis quantization for giant-line inputs — never by an unbounded allocation that risks OOM.)
+
+## Linear
+Work is tracked in Linear, team X. A plan step that is ready to build carries an ID like X-61.
+- Branch: include the lowercase ID, e.g. <agent>/x-61-short-name. If Cyrus started you from Linear, work on the branch it prepared.
+- PR title: start with "X-61: ".
+- PR body: "Fixes X-61" when this PR finishes the step; "Part of X-61" when more PRs follow.
+- No ID for this work: write "Fixes X-NEW" in the PR body; Linear creates and links the issue.
+- Never tick plan-doc checkboxes or write status into plan docs. Linear holds status.
+- Dependency-only PRs carry no ID.

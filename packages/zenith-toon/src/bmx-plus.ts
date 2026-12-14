@@ -3,7 +3,7 @@
  *
  * Successor to BMX (arXiv:2408.06643). Builds on BM25's proven TF saturation
  * curve with three innovations:
- *   1. Term-adaptive entropy-aware IDF (γt = IDFt / IDF_max)
+ *   1. Term-adaptive entropy-aware IDF (γt = β × IDFt / IDF_max; β = 1 below 150 average terms)
  *   2. Variance-blended informativeness (Shannon ↔ IDF, smooth transition)
  *   3. tanh Soft-AND coverage bonus (RankEvolve-inspired, anti-dominance)
  *
@@ -13,8 +13,8 @@
  * once over code blocks (chunk_id = block/line-range id), search once with a
  * scan query, read the ranking. The index is build-once / read-once — the
  * incremental streaming API (updateIndex/removeFromIndex + lazy dirty-term
- * recomputation) and the unused alpha/beta self-tuning knobs were removed;
- * neither ever fed search().
+ * recomputation) and the unused alpha self-tuning knob were removed.
+ * Beta dampens entropy weighting only for long-document corpora.
  */
 
 import type { Payload } from './compress-source.js';
@@ -314,6 +314,7 @@ class BMXPlusIndex {
     const b = 0.75;
     const idfMax = this._idfMax;
     const avgdl = this._avgDocLength;
+    const beta = avgdl >= 150 ? 1.0 / Math.log(1.0 + this._totalDocs) : 1.0;
     const invIdfMax = idfMax > 0.0 ? 1.0 / idfMax : 1.0;
     const docLengths = this._docLengths;
     const postingLists = this._postingLists;
@@ -323,11 +324,9 @@ class BMXPlusIndex {
 
     // Per-query informativeness weights
     const infoWeights = new Map<string, number>();
-    let infoTotal = 0.0;
     for (const t of uniqueQuery) {
       const v = termInfo.get(t) ?? 0.0;
       infoWeights.set(t, v);
-      infoTotal += v;
     }
     const scores = new Map<string, number>();
     const infoAccum = new Map<string, number>();
@@ -340,9 +339,8 @@ class BMXPlusIndex {
       const idf = idfCache.get(term) ?? 0.0;
       const infoQi = infoWeights.get(term) ?? 0.0;
 
-      // Term-adaptive γt: rare terms get full entropy weight,
-      // common terms get none — corpus-size independent
-      const gammaT = idf * invIdfMax;
+      // Term-adaptive γt with corpus-size damping for long-document corpora.
+      const gammaT = beta * idf * invIdfMax;
       const infoXQ = gammaT * infoQi * qTf;
 
       if (idf <= 0.0) {

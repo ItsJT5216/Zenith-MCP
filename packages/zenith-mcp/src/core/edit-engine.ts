@@ -44,7 +44,7 @@ interface ApplyEditListOptions {
 interface MatchResult {
     index: number;
     matchedText: string;
-    strategy: 'exact' | 'trim-trailing' | 'indent-stripped';
+    strategy: 'exact' | 'trim-trailing' | 'indent-stripped' | 'whitespace-normalized';
 }
 
 interface PendingSnapshot {
@@ -60,120 +60,177 @@ interface EditError {
 }
 
 // ---------------------------------------------------------------------------
-// Content-match helpers (lifted verbatim from edit_file.js lines 283-409)
+// Content-match helpers
 // ---------------------------------------------------------------------------
+
+// Token boundaries matter: "x + +" is not "x++", and spaces inside quoted
+// strings (or a slash-delimited expression/comment) are not formatting.
+function lineKey(line: string): string {
+    const text = line.trim();
+    const tokens = text.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|\/.*$|[\p{L}\p{N}\p{M}_$]+|[()[\]{},;]|[^\s\p{L}\p{N}\p{M}_$()[\]{},;"'\x60/]+|\S/gu) ?? [];
+    // An unmatched quote might be part of a multiline literal. Do not
+    // normalize the contents of such a line.
+    if (tokens.some(t => t === '"' || t === "'" || t === '\x60')) return JSON.stringify([text]);
+    return JSON.stringify(tokens);
+}
+
+function indentation(line: string): string {
+    return line.match(/^[ \t]*/)?.[0] ?? '';
+}
+
+// Rebase only when the replacement uses the supplied anchor's indentation.
+// If the caller supplied the actual indentation (or a differently formatted
+// replacement), preserve their formatting. Reuse known old-to-new indent
+// levels rather than treating tabs as a fixed number of spaces.
+function rebaseReplacement(replacement: string, supplied: string[], actual: string[]): string {
+    const oldLines = supplied.filter(l => l.trim() !== '');
+    const actualLines = actual.filter(l => l.trim() !== '');
+    const newLines = replacement.split('\n');
+    const first = newLines.find(l => l.trim() !== '');
+    if (first === undefined || !oldLines.length || !actualLines.length) return replacement;
+    const oldBase = indentation(oldLines[0]!);
+    const actualBase = indentation(actualLines[0]!);
+    if (indentation(first) !== oldBase) return replacement;
+
+    const levels = new Map<string, string | null>([[oldBase, actualBase]]);
+    if (oldLines.length === actualLines.length) {
+        for (let i = 1; i < oldLines.length; i++) {
+            if (lineKey(oldLines[i]!) !== lineKey(actualLines[i]!)) continue;
+            const from = indentation(oldLines[i]!);
+            const to = indentation(actualLines[i]!);
+            if (from === oldBase) continue;
+            if (!levels.has(from)) levels.set(from, to);
+            else if (levels.get(from) !== to) levels.set(from, null);
+        }
+    }
+    return newLines.map(line => {
+        if (!line.trim()) return line;
+        const indent = indentation(line);
+        const known = levels.get(indent);
+        if (known != null) return known + line.slice(indent.length);
+        if (indent.startsWith(oldBase)) return actualBase + indent.slice(oldBase.length) + line.slice(indent.length);
+        return line;
+    }).join('\n');
+}
 
 function findMatch(content: string, oldText: string, nearLine: number | undefined): MatchResult | null {
     const normalizedOld = normalizeLineEndings(oldText);
+    let best: MatchResult | null = null;
+    let bestDistance = Infinity;
+    // A supplied line is stronger evidence than an exact match somewhere
+    // else. For ties (or no line hint), keep the earlier matching strategy.
+    const consider = (candidate: MatchResult, line?: number): boolean => {
+        const distance = nearLine
+            ? Math.abs((line ?? content.slice(0, candidate.index).split('\n').length) - nearLine)
+            : 0;
+        if (distance < bestDistance) {
+            best = candidate;
+            bestDistance = distance;
+        }
+        return bestDistance === 0;
+    };
 
-    // Strategy 1: Exact match
     const exactIdx = findOccurrence(content, normalizedOld, nearLine);
-    if (exactIdx !== -1) {
-        return { index: exactIdx, matchedText: normalizedOld, strategy: 'exact' };
-    }
+    if (exactIdx !== -1 && consider({ index: exactIdx, matchedText: normalizedOld, strategy: 'exact' })) return best;
 
-    // Strategy 2: Trimmed trailing whitespace match
-    const contentLinesTrimmed = content.split('\n').map((l: string) => l.trimEnd());
-    const oldLinesTrimmed = normalizedOld.split('\n').map((l: string) => l.trimEnd());
-    const trimmedContent = contentLinesTrimmed.join('\n');
-    const trimmedOld = oldLinesTrimmed.join('\n');
-    const trimIdx = findOccurrence(trimmedContent, trimmedOld, nearLine);
+    // Trailing whitespace fallback must map BOTH offsets. Consuming the
+    // entire last line would delete untouched suffixes after a partial match.
+    const contentLines = content.split('\n');
+    const oldLines = normalizedOld.split('\n');
+    const trimmedContent = contentLines.map(l => l.trimEnd()).join('\n');
+    const trimmedOld = oldLines.map(l => l.trimEnd()).join('\n');
+    const trimIdx = trimmedOld.length ? findOccurrence(trimmedContent, trimmedOld, nearLine) : -1;
     if (trimIdx !== -1) {
         const origIdx = mapTrimmedIndex(content, trimmedContent, trimIdx);
-        if (origIdx !== -1) {
-            const endPos = findOriginalEnd(content, origIdx, oldLinesTrimmed.length);
-            return { index: origIdx, matchedText: content.slice(origIdx, endPos), strategy: 'trim-trailing' };
+        const trimmedEnd = trimIdx + trimmedOld.length;
+        let endPos = mapTrimmedIndex(content, trimmedContent, trimmedEnd);
+        // At a line boundary, include the original trailing whitespace.
+        if (trimmedEnd === trimmedContent.length || trimmedContent[trimmedEnd] === '\n') {
+            const newline = content.indexOf('\n', endPos);
+            endPos = newline === -1 ? content.length : newline;
+        }
+        if (consider({ index: origIdx, matchedText: content.slice(origIdx, endPos), strategy: 'trim-trailing' })) return best;
+    }
+
+    const offsets: number[] = [];
+    let offset = 0;
+    for (const line of contentLines) {
+        offsets.push(offset);
+        offset += line.length + 1;
+    }
+    const searchStart = nearLine ? Math.max(0, Math.floor(nearLine) - 50) : 0;
+    const searchEnd = nearLine ? Math.min(contentLines.length, Math.ceil(nearLine) + 50) : contentLines.length;
+    const strippedOld = oldLines.map(l => l.trim());
+    const strippedContent = contentLines.map(l => l.trim());
+    const considerRange = (start: number, end: number, strategy: MatchResult['strategy']): boolean =>
+        consider({ index: offsets[start]!, matchedText: contentLines.slice(start, end + 1).join('\n'), strategy }, start + 1);
+
+    // Retain the indentation-only fallback, choosing the closest occurrence
+    // rather than the first one in the search window.
+    for (let i = searchStart; i < searchEnd && i + strippedOld.length <= contentLines.length; i++) {
+        if (strippedOld.every((line, j) => strippedContent[i + j] === line)) {
+            if (considerRange(i, i + strippedOld.length - 1, 'indent-stripped')) return best;
         }
     }
 
-    // Strategy 3: Indentation-stripped match
-    const oldLines = normalizedOld.split('\n');
-    const contentLines = content.split('\n');
-    const strippedOld = oldLines.map((l: string) => l.trim());
-
-    const searchStart = nearLine ? Math.max(0, nearLine - 50) : 0;
-    const searchEnd = nearLine ? Math.min(contentLines.length, nearLine + 50) : contentLines.length;
-
-    for (let i = searchStart; i <= searchEnd - strippedOld.length; i++) {
-        let isMatch = true;
-        for (let j = 0; j < strippedOld.length; j++) {
-            if (contentLines[i + j]!.trim() !== strippedOld[j]) { // nosemgrep
-                isMatch = false;
-                break;
+    // Whole-line whitespace fallback. Preserve token boundaries and literal
+    // text; tolerate blank-line differences only INSIDE the requested range.
+    const oldKeys = oldLines.map(lineKey);
+    const contentKeys = contentLines.map(lineKey);
+    const allowInnerBlanks = !!strippedOld[0] && !!strippedOld[strippedOld.length - 1];
+    const keys = allowInnerBlanks ? oldKeys.filter((_, i) => strippedOld[i] !== '') : oldKeys;
+    for (let i = searchStart; i < searchEnd; i++) {
+        if (contentKeys[i] !== keys[0]) continue;
+        let end = i;
+        let j = 1;
+        for (; j < keys.length; j++) {
+            end++;
+            if (allowInnerBlanks) {
+                while (end < contentLines.length && strippedContent[end] === '') end++;
             }
+            if (contentKeys[end] !== keys[j]) break;
         }
-        if (isMatch) {
-            const matchedLines = contentLines.slice(i, i + strippedOld.length);
-            const beforeLines = contentLines.slice(0, i);
-            const idx = beforeLines.join('\n').length + (beforeLines.length > 0 ? 1 : 0);
-            return { index: idx, matchedText: matchedLines.join('\n'), strategy: 'indent-stripped' };
-        }
+        if (j === keys.length && considerRange(i, end, 'whitespace-normalized')) return best;
     }
-
-    return null;
+    return best;
 }
 
 function findOccurrence(haystack: string, needle: string, nearLine: number | undefined): number {
-    if (!nearLine) {
-        return haystack.indexOf(needle);
+    if (!nearLine) return haystack.indexOf(needle);
+    // String.indexOf('', position) clamps to EOF, so the occurrence loop
+    // below would never terminate for an empty insertion anchor.
+    if (needle.length === 0) {
+        const lines = haystack.split('\n');
+        const count = Math.max(0, Math.min(lines.length - 1, Math.trunc(nearLine) - 1));
+        return lines.slice(0, count).reduce((sum, line) => sum + line.length + 1, 0);
     }
-
-    const occurrences: number[] = [];
+    let best = -1;
+    let bestDistance = Infinity;
     let pos = 0;
     while (true) {
         const idx = haystack.indexOf(needle, pos);
         if (idx === -1) break;
-        occurrences.push(idx);
-        pos = idx + 1;
-    }
-
-    if (occurrences.length === 0) return -1;
-    if (occurrences.length === 1) return occurrences[0]!;
-
-    let best = occurrences[0]!;
-    let bestDist = Infinity;
-    for (const idx of occurrences) {
         const lineNum = haystack.slice(0, idx).split('\n').length;
-        const dist = Math.abs(lineNum - nearLine);
-        if (dist < bestDist) {
-            bestDist = dist;
+        const distance = Math.abs(lineNum - nearLine);
+        if (distance < bestDistance) {
             best = idx;
+            bestDistance = distance;
+            if (distance === 0) break;
         }
+        pos = idx + 1;
     }
     return best;
 }
 
 function mapTrimmedIndex(original: string, trimmed: string, trimmedIdx: number): number {
-    const normalizedOrig = normalizeLineEndings(original);
     const trimmedBefore = trimmed.slice(0, trimmedIdx);
-
     const lineNum = trimmedBefore.split('\n').length - 1;
     const lastNewline = trimmedBefore.lastIndexOf('\n');
-    const trimmedColumn = lastNewline === -1
-        ? trimmedBefore.length
-        : trimmedBefore.length - lastNewline - 1;
-
-    const origLines = normalizedOrig.split('\n');
-    let origIdx = 0;
-    for (let i = 0; i < lineNum; i++) {
-        origIdx += origLines[i]!.length + 1; // nosemgrep
-    }
-
-    // Map the column: the trimmed column maps to the same column in the original
-    // (trailing whitespace is only removed from the end, not the start)
-    const originalLine = origLines[lineNum] ?? '';
-    const boundedColumn = Math.min(trimmedColumn, originalLine.length);
-    return origIdx + boundedColumn;
-}
-
-function findOriginalEnd(content: string, startIdx: number, numLines: number): number {
-    let pos = startIdx;
-    for (let i = 0; i < numLines; i++) {
-        const nextNewline = content.indexOf('\n', pos);
-        if (nextNewline === -1) return content.length;
-        pos = nextNewline + 1;
-    }
-    return pos - 1;
+    const column = trimmedBefore.length - lastNewline - 1;
+    const origLines = original.split('\n');
+    let index = 0;
+    for (let i = 0; i < lineNum; i++) index += origLines[i]!.length + 1;
+    return index + Math.min(column, (origLines[lineNum] ?? '').length);
 }
 
 function generateDiagnostic(content: string, oldText: string, editIndex: number, isBatch: boolean | undefined): string {
@@ -240,7 +297,24 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             if (mapped >= s.start && mapped < s.start + s.removed) {
                 return -1;
             }
-            if (mapped > s.start) mapped += s.delta;
+            if (mapped >= s.start) mapped += s.delta;
+        }
+        return mapped;
+    };
+
+    // Tool line hints refer to the original read, not an intermediate buffer
+    // the caller has never seen. Unlike a symbol boundary, a hint inside a
+    // replaced span can still guide an intentional follow-up text edit.
+    const mapApproxLine = (line: number | undefined): number | undefined => {
+        if (line === undefined) return undefined;
+        let mapped = line;
+        for (const s of lineShifts) {
+            if (mapped < s.start) continue;
+            if (mapped < s.start + s.removed) {
+                mapped = s.start + Math.min(mapped - s.start, Math.max(0, s.removed + s.delta - 1));
+            } else {
+                mapped += s.delta;
+            }
         }
         return mapped;
     };
@@ -260,81 +334,87 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
 
             const lines = workingContent.split('\n');
 
-            // Support multi-line block_start / block_end:
-            // Extract the first line as the start anchor, last line as the end anchor.
-            // Any intermediate lines from the input are used as verification
-            // to filter false-positive candidates.
+            // Preserve multiline boundary verification. Match trimmed text
+            // first; fall back to horizontal-whitespace equivalent anchors.
             const startInputLines = normalizeLineEndings(edit.block_start).split('\n');
             const endInputLines = normalizeLineEndings(edit.block_end).split('\n');
-            const anchorStart = startInputLines[0]!.trim();
-            const anchorEnd = endInputLines[endInputLines.length - 1]!.trim();
-
-            // Collect intermediate lines for verification (all lines between
-            // the first line of block_start and the last line of block_end).
-            // These must appear in order within the candidate range.
-            const verifyLines: string[] = [];
-            for (let v = 1; v < startInputLines.length; v++) {
-                const trimmed = startInputLines[v]!.trim();
-                if (trimmed) verifyLines.push(trimmed);
-            }
-            for (let v = 0; v < endInputLines.length - 1; v++) {
-                const trimmed = endInputLines[v]!.trim();
-                if (trimmed) verifyLines.push(trimmed);
-            }
-
-            const candidates: Array<{ start: number; end: number }> = [];
-            for (let s = 0; s < lines.length; s++) {
-                if (lines[s]!.trim() !== anchorStart) continue;
-                for (let e = s; e < lines.length; e++) {
-                    if (lines[e]!.trim() !== anchorEnd) continue;
-                    // Verify intermediate lines exist in order within [s, e]
-                    if (verifyLines.length > 0) {
+            const startInput = startInputLines[0]!;
+            const endInput = endInputLines[endInputLines.length - 1]!;
+            const verifyLines = [...startInputLines.slice(1), ...endInputLines.slice(0, -1)].filter(l => l.trim());
+            const dis = disambiguations?.get(i);
+            const nearLine = dis?.nearLine ?? mapApproxLine(edit.nearLine);
+            type Candidate = { start: number; end: number };
+            const collect = (key: (line: string) => string) => {
+                const keys = lines.map(key);
+                const startKey = key(startInput);
+                const endKey = key(endInput);
+                const verifyKeys = verifyLines.map(key);
+                const candidates: Candidate[] = [];
+                let foundStart = false;
+                let foundEnd = false;
+                for (let s = 0; s < lines.length; s++) {
+                    if (keys[s] !== startKey) continue;
+                    foundStart = true;
+                    for (let e = s; e < lines.length; e++) {
+                        if (keys[e] !== endKey) continue;
+                        foundEnd = true;
                         let vi = 0;
-                        for (let k = s + 1; k < e && vi < verifyLines.length; k++) {
-                            if (lines[k]!.trim() === verifyLines[vi]) vi++;
+                        for (let k = s + 1; k < e && vi < verifyKeys.length; k++) {
+                            if (keys[k] === verifyKeys[vi]) vi++;
                         }
-                        if (vi < verifyLines.length) continue; // intermediate verification failed
+                        if (vi < verifyKeys.length) continue;
+                        candidates.push({ start: s, end: e });
+                        break;
                     }
-                    candidates.push({ start: s, end: e });
-                    break;
+                }
+                return { candidates, foundStart, foundEnd };
+            };
+            const exact = collect(l => l.trim());
+            let candidates = exact.candidates;
+            const targetLine = dis?.startLine ?? nearLine;
+            if (!candidates.length || (targetLine !== undefined && !candidates.some(c => c.start + 1 === targetLine))) {
+                const tolerant = collect(lineKey);
+                if (!candidates.length) candidates = tolerant.candidates;
+                else {
+                    // Prefer exact anchors when both strategies find the
+                    // same start; allow a closer whitespace-equivalent start.
+                    const exactStarts = new Set(candidates.map(c => c.start));
+                    candidates = [...candidates, ...tolerant.candidates.filter(c => !exactStarts.has(c.start))];
+                }
+                if (!candidates.length) {
+                    const msg = !tolerant.foundStart ? 'block_start not found in file.'
+                        : !tolerant.foundEnd ? 'block_end not found after block_start.'
+                        : 'Block anchor verification lines not found between block_start and block_end.';
+                    errors.push({ i, msg: tag + msg });
+                    continue;
                 }
             }
 
-            if (candidates.length === 0) {
-                errors.push({ i, msg: `${tag}block_start not found in file.` });
+            let chosen: Candidate | undefined;
+            if (dis?.startLine !== undefined) {
+                chosen = candidates.find(c => c.start === dis.startLine! - 1);
+                if (!chosen) {
+                    errors.push({ i, msg: tag + 'no match at line ' + dis.startLine + '.' });
+                    continue;
+                }
+            } else if (candidates.length === 1) {
+                chosen = candidates[0]!;
+            } else if (nearLine !== undefined) {
+                candidates.sort((a, b) =>
+                    Math.abs(a.start + 1 - nearLine) - Math.abs(b.start + 1 - nearLine)
+                );
+                chosen = candidates[0]!;
+            } else {
+                const locs = candidates.map(c => 'lines ' + (c.start + 1) + '-' + (c.end + 1)).join(', ');
+                errors.push({ i, msg: tag + 'Ambiguous: ' + locs + '. Provide startLine or nearLine.' });
                 continue;
             }
 
-            let chosen: { start: number; end: number } | undefined;
-            if (candidates.length === 1) {
-                chosen = candidates[0]!;
-            } else {
-                // Check disambiguations map (from stashRestore corrections)
-                const dis = disambiguations?.get(i);
-                if (dis?.startLine !== undefined) {
-                    chosen = candidates.find(c => c.start === dis.startLine! - 1);
-                    if (!chosen) {
-                        errors.push({ i, msg: `${tag}no match at line ${dis.startLine}.` });
-                        continue;
-                    }
-                } else {
-                    // Preemptive disambiguation via nearLine: pick the closest
-                    // candidate without requiring a stash round-trip
-                    const nearLine = dis?.nearLine ?? edit.nearLine;
-                    if (nearLine !== undefined) {
-                        candidates.sort((a, b) =>
-                            Math.abs(a.start - (nearLine - 1)) - Math.abs(b.start - (nearLine - 1))
-                        );
-                        chosen = candidates[0]!;
-                    } else {
-                        const locs = candidates.map(c => `lines ${c.start + 1}-${c.end + 1}`).join(', ');
-                        errors.push({ i, msg: `${tag}Ambiguous: ${locs}. Provide startLine or nearLine.` });
-                        continue;
-                    }
-                }
-            }
-
-            const normalizedNew = normalizeLineEndings(edit.replacement_block);
+            const normalizedNew = rebaseReplacement(
+                normalizeLineEndings(edit.replacement_block),
+                [startInput, endInput],
+                [lines[chosen.start]!, lines[chosen.end]!],
+            );
             const blockAddedLines = normalizedNew.split('\n');
             const blockRemovedCount = chosen.end - chosen.start + 1;
             lines.splice(chosen.start, blockRemovedCount, ...blockAddedLines);
@@ -345,6 +425,10 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
 
         // SYMBOL mode
         if (edit.mode === 'symbol') {
+            if (!edit.symbol || typeof edit.newText !== 'string') {
+                errors.push({ i, msg: tag + 'symbol mode requires symbol and newText.' });
+                continue;
+            }
             const dis = disambiguations?.get(i);
             const nearLine = dis?.nearLine ?? edit.nearLine;
             // Symbol-mode edits require a file path: the DB-backed lookup
@@ -423,8 +507,12 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
 
         // CONTENT mode
         if (edit.mode === 'content') {
+            if (typeof edit.oldContent !== 'string' || typeof edit.newContent !== 'string') {
+                errors.push({ i, msg: tag + 'content mode requires oldContent and newContent.' });
+                continue;
+            }
             const dis = disambiguations?.get(i);
-            const nearLine = dis?.nearLine ?? edit.nearLine;
+            const nearLine = dis?.nearLine ?? mapApproxLine(edit.nearLine);
             const match = findMatch(workingContent, edit.oldContent!, nearLine);
             if (!match) {
                 errors.push({ i, msg: generateDiagnostic(workingContent, edit.oldContent!, i, isBatch) });
@@ -446,22 +534,37 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             const contentStart = workingContent.slice(0, match.index).split('\n').length;
             const contentRemoved = match.matchedText.split('\n').length;
             const contentAdded = normalizedNew.split('\n').length;
-            if (match.strategy === 'indent-stripped') {
-                const matchedLines = match.matchedText.split('\n');
+            let replacement = normalizedNew;
+            if (match.strategy === 'indent-stripped' || match.strategy === 'whitespace-normalized') {
+                replacement = rebaseReplacement(normalizedNew, normalizeLineEndings(edit.oldContent).split('\n'), match.matchedText.split('\n'));
+            } else if (!match.matchedText.includes('\n') && normalizedNew.includes('\n')) {
+                // A whole-line match can begin after indentation, leaving
+                // its prefix outside the splice. Relative multiline code
+                // needs that same base on its continuation lines.
+                const lineStart = match.index === 0 ? 0 : workingContent.lastIndexOf('\n', match.index - 1) + 1;
+                const prefix = workingContent.slice(lineStart, match.index);
+                const end = match.index + match.matchedText.length;
+                const newline = workingContent.indexOf('\n', end);
+                const suffix = workingContent.slice(end, newline === -1 ? undefined : newline);
                 const newLines = normalizedNew.split('\n');
-                const originalIndent = matchedLines[0]!.match(/^\s*/)?.[0] || '';
-                const oldIndent = normalizeLineEndings(edit.oldContent!).split('\n')[0]!.match(/^\s*/)?.[0] || '';
-                const reindentedNew = newLines.map((line, j) => {
-                    if (j === 0) return originalIndent + line.trimStart();
-                    const lineIndent = line.match(/^\s*/)?.[0] || '';
-                    const relIndent = lineIndent.length - (oldIndent?.length || 0);
-                    return originalIndent + ' '.repeat(Math.max(0, relIndent)) + line.trimStart();
-                }).join('\n');
-                workingContent = workingContent.slice(0, match.index) + reindentedNew + workingContent.slice(match.index + match.matchedText.length);
-            } else {
-                workingContent = workingContent.slice(0, match.index) + normalizedNew + workingContent.slice(match.index + match.matchedText.length);
+                if (/^[ \t]+$/.test(prefix) && !suffix.trim()
+                    && newLines[0]!.trim() && !indentation(newLines[0]!)
+                    && newLines.slice(1).some(l => l.trim() && !indentation(l))) {
+                    replacement = rebaseReplacement(normalizedNew, [match.matchedText], [prefix + match.matchedText]).slice(prefix.length);
+                }
             }
-            lineShifts.push({ start: contentStart, delta: contentAdded - contentRemoved, removed: contentRemoved });
+            if (replacement === match.matchedText) continue;
+            // A zero-width insertion of complete lines at a line boundary
+            // shifts the original line; it does not replace it.
+            const insertsBeforeLine = match.matchedText === ''
+                && (match.index === 0 || workingContent[match.index - 1] === '\n')
+                && replacement.endsWith('\n');
+            workingContent = workingContent.slice(0, match.index) + replacement + workingContent.slice(match.index + match.matchedText.length);
+            lineShifts.push({
+                start: contentStart,
+                delta: contentAdded - contentRemoved,
+                removed: insertsBeforeLine ? 0 : contentRemoved,
+            });
             continue;
         }
     }

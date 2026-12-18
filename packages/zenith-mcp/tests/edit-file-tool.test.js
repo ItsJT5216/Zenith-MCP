@@ -211,3 +211,39 @@ describe('edit_file tool handler — block mode', () => {
         expect(fs.readFileSync(filePath, 'utf-8')).toBe('function foo() {\n    return 1;\n}\n');
     });
 });
+describe('edit_file schema ordering and mixed-batch atomicity', () => {
+    it('presents block and symbol before content', async () => {
+        const { server, calls } = captureHandler();
+        (await importEditFile()).register(server, mkCtx('/tmp'));
+        const fields = calls[0].schema.inputSchema.toJSONSchema().properties.edits.items.properties;
+        expect(fields.mode.enum).toEqual(['block', 'symbol', 'content']);
+        expect(Object.keys(fields).indexOf('symbol')).toBeLessThan(Object.keys(fields).indexOf('oldContent'));
+    });
+
+    it('writes nothing if a later mixed-mode edit fails, and dry-run writes nothing on success', async () => {
+        const repoDir = mkTmpGitRepo();
+        try {
+            const filePath = path.join(repoDir, 'batch.js');
+            const source = 'function foo() {\n    return 1;\n}\n\nconst x = 1;\n';
+            fs.writeFileSync(filePath, source);
+            const { server, calls } = captureHandler();
+            (await importEditFile()).register(server, mkCtx(repoDir));
+            const handler = calls[0].handler;
+            const edits = [
+                { mode: 'symbol', symbol: 'foo', newText: 'function foo() {\n    return 2;\n}' },
+                { mode: 'block', block_start: 'const x = 1;', block_end: 'const missing = 1;', replacement_block: 'const x = 2;' },
+            ];
+            await expect(handler({ path: filePath, edits })).rejects.toThrow('block_end');
+            expect(fs.readFileSync(filePath, 'utf-8')).toBe(source);
+            edits[1].block_end = 'const x = 1;';
+            const preview = await handler({ path: filePath, edits, dryRun: true });
+            expect(preview.content[0].text).toContain('return 2');
+            expect(preview.content[0].text).toContain('const x = 2');
+            expect(fs.readFileSync(filePath, 'utf-8')).toBe(source);
+            await handler({ path: filePath, edits });
+            expect(fs.readFileSync(filePath, 'utf-8')).toBe(source.replace('return 1', 'return 2').replace('const x = 1', 'const x = 2'));
+        } finally {
+            fs.rmSync(repoDir, { recursive: true, force: true });
+        }
+    });
+});

@@ -245,18 +245,27 @@ export async function loadLanguage(langName: string): Promise<Language | null> {
             // null: an ABI-mismatched WASM is harmless to the process (no GOT
             // poisoning), so non-parsing callers should keep working.
             const probeParser = new Parser();
-            probeParser.setLanguage(language);
             try {
-                probeParser.parse('');
-            } catch {
-                process.stderr.write(
-                    `[tree-sitter] ${langName} grammar loaded but its parse driver is ` +
-                    `ABI-incompatible with the bundled runtime core (likely built ` +
-                    `against a different tree-sitter version). Query compilation and ` +
-                    `symbol metadata remain available, but source parsing is disabled ` +
-                    `for ${langName}. Rebuild the grammar with the pinned tree-sitter ` +
-                    `CLI to restore parsing.\n`
-                );
+                probeParser.setLanguage(language);
+                try {
+                    probeParser.parse('')?.delete();
+                } catch {
+                    process.stderr.write(
+                        `[tree-sitter] ${langName} grammar loaded but its parse driver is ` +
+                        `ABI-incompatible with the bundled runtime core (likely built ` +
+                        `against a different tree-sitter version). Query compilation and ` +
+                        `symbol metadata remain available, but source parsing is disabled ` +
+                        `for ${langName}. Rebuild the grammar with the pinned tree-sitter ` +
+                        `CLI to restore parsing.\n`
+                    );
+                }
+            } finally {
+                // An incompatible external scanner can trap during native
+                // deletion too. Explicit delete unregisters the JS finalizer
+                // first, so the trap cannot recur asynchronously during GC.
+                try {
+                    probeParser.delete();
+                } catch { /* Preserve the language metadata on ABI mismatch. */ }
             }
 
             return language;

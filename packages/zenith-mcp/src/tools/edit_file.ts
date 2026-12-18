@@ -10,7 +10,7 @@ import { getProjectContext } from '../core/project-context.js';
 import type { ToolContext, ToolServer } from './types.js';
 
 type EditOperation = {
-    mode: "block" | "content" | "symbol";
+    mode: "block" | "symbol" | "content";
     block_start?: string;
     block_end?: string;
     replacement_block?: string;
@@ -30,19 +30,19 @@ type EditFileArgs = {
 export function register(server: ToolServer, ctx: ToolContext): void {
     server.registerTool("edit_file", {
         title: "Edit File",
-        description: "Edit a text file.",
+        description: "Edit a text file. Prefer block or symbol mode; use content for exact or partial text.",
         inputSchema: z.object({
             path: z.string().describe("File to edit."),
             edits: z.array(z.object({
-                mode: z.enum(["block", "content", "symbol"]),
+                mode: z.enum(["block", "symbol", "content"]),
                 block_start: z.string().optional().describe("First line of block."),
                 block_end: z.string().optional().describe("Last line of block."),
                 replacement_block: z.string().optional().describe("Replacement text."),
-                oldContent: z.string().optional().describe("Text to find."),
-                newContent: z.string().optional().describe("Replacement text."),
                 symbol: z.string().optional().describe("Symbol name."),
                 newText: z.string().optional().describe("Replacement text."),
-                nearLine: z.number().optional().describe("Approx line number."),
+                nearLine: z.number().optional().describe("Approximate original line number (1-based)."),
+                oldContent: z.string().optional().describe("Text to find."),
+                newContent: z.string().optional().describe("Replacement text."),
             })),
             dryRun: z.boolean().default(false).describe("Preview without writing."),
         }),

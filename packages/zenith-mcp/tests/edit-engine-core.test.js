@@ -317,3 +317,94 @@ describe('syntaxWarn', () => {
         expect(result).toBe('');
     });
 });
+
+describe('edit whitespace regressions', () => {
+    it('matches horizontal spacing without equating quoted strings or split operators', () => {
+        const source = '    const x = "a  b";\n';
+        expect(findMatch(source, 'const x="a  b";', 1)?.matchedText).toBe('    const x = "a  b";');
+        expect(findMatch(source, 'const x="a b";', 1)).toBeNull();
+        expect(findMatch('x++;\n', 'x + +;', 1)).toBeNull();
+        expect(findMatch('let r = /a  b/;\n', 'let r = /a b/;', 1)).toBeNull();
+    });
+
+    it('tolerates extra blank lines inside an otherwise matching content range', () => {
+        expect(findMatch('a();\n\nb();\n', 'a();\nb();', 1)?.matchedText).toBe('a();\n\nb();');
+    });
+
+    it('does not consume unrelated suffix text in the trailing-whitespace fallback', async () => {
+        const source = 'a();   \nb(); c();\n';
+        const result = await applyEditList(source, [{
+            mode: 'content', oldContent: 'a();\nb();', newContent: 'd();\ne();',
+        }]);
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe('d();\ne(); c();\n');
+    });
+
+    it('prefers the whitespace-equivalent match at the requested line over an exact distant match', () => {
+        const source = 'const x=1;\nother();\n    const x = 1;\n';
+        const match = findMatch(source, 'const x=1;', 3);
+        expect(match?.index).toBe(source.indexOf('    const'));
+        expect(match?.matchedText).toBe('    const x = 1;');
+    });
+
+    it('reuses file indentation when a block anchor and replacement omit it', async () => {
+        const result = await applyEditList('    if (x) {\n        work();\n    }\n', [{
+            mode: 'block', block_start: 'if (x) {', block_end: '}',
+            replacement_block: 'if (y) {\n    work();\n}',
+        }]);
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe('    if (y) {\n        work();\n    }\n');
+    });
+
+    it('preserves an explicitly formatted outdent when the anchor already has the file indentation', async () => {
+        const result = await applyEditList('    work();\n', [{
+            mode: 'block', block_start: '    work();', block_end: '    work();',
+            replacement_block: 'work();',
+        }]);
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe('work();\n');
+    });
+
+    it('matches block anchors with differing internal spacing and reports a missing end accurately', async () => {
+        const source = '    if (x) {\n        return 1;\n    }\n';
+        const matched = await applyEditList(source, [{
+            mode: 'block', block_start: 'if(x){', block_end: 'return  1;',
+            replacement_block: 'if (y) {\n    return 2;',
+        }]);
+        expect(matched.errors).toEqual([]);
+        expect(matched.workingContent).toBe('    if (y) {\n        return 2;\n    }\n');
+        const missing = await applyEditList(source, [{
+            mode: 'block', block_start: 'if (x) {', block_end: 'return 99;',
+            replacement_block: 'unchanged',
+        }]);
+        expect(missing.errors[0].msg).toContain('block_end');
+        expect(missing.workingContent).toBe(source);
+    });
+
+    it('keeps relative indentation in a multiline replacement of an indented whole line', async () => {
+        const result = await applyEditList('    work();\n', [{
+            mode: 'content', oldContent: 'work();', newContent: 'one();\ntwo();',
+        }]);
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe('    one();\n    two();\n');
+    });
+
+    it('uses the original tabs for known indentation levels in content fallback', async () => {
+        const result = await applyEditList('\tif (x) {\n\t\twork();\n\t}\n', [{
+            mode: 'content', oldContent: '    if (x) {\n        work();\n    }',
+            newContent: '    if (y) {\n        work();\n    }',
+        }]);
+        expect(result.errors).toEqual([]);
+        expect(result.workingContent).toBe('\tif (y) {\n\t\twork();\n\t}\n');
+    });
+
+    it('reports missing mode-specific inputs as batch errors rather than throwing', async () => {
+        const source = 'const x = 1;\n';
+        const result = await applyEditList(source, [
+            { mode: 'content', oldContent: '1' },
+            { mode: 'symbol', symbol: 'x' },
+        ], { filePath: testFilePath, isBatch: true });
+        expect(result.errors.map(e => e.i)).toEqual([0, 1]);
+        expect(result.workingContent).toBe(source);
+    });
+});

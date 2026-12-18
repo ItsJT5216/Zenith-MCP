@@ -514,13 +514,35 @@ describe('bash tool', () => {
     // Contract cancel: aborting the request's signal stops the command like a timeout does.
     posixOnly('kills the process group when the request is cancelled', async () => {
         const controller = new AbortController();
-        setTimeout(() => controller.abort(), 300);
-        const t0 = Date.now();
-        const result = await handler({ command: 'sleep 30 & echo $!; wait', cwd: tmpDir }, { signal: controller.signal });
-        const lines = result.content[0].text.split('\n');
-        expect(Date.now() - t0).toBeLessThan(2400);
-        expect(lines[lines.length - 1]).toBe('[cancelled; process group killed]');
-        expect(await pidGone(Number(lines[1]), 1000)).toBe(true);
+        // Synchronize on a real child instead of assuming shell startup
+        // and process creation will complete within a fixed 300 ms.
+        const marker = path.join(tmpDir, 'child.pid');
+        const pending = handler({
+            command: 'sleep 30 & child=$!; echo "$child"; echo "$child" > child.pid; wait',
+            cwd: tmpDir,
+        }, { signal: controller.signal });
+        try {
+            let pid;
+            await vi.waitFor(() => {
+                const value = fs.readFileSync(marker, 'utf-8').trim();
+                expect(value).toMatch(/^\d+$/);
+                pid = Number(value);
+                expect(pid).toBeGreaterThan(0);
+                process.kill(pid, 0);
+            }, { timeout: 4000, interval: 20 });
+
+            const t0 = Date.now();
+            controller.abort();
+            const result = await pending;
+            const lines = result.content[0].text.split('\n');
+            expect(Date.now() - t0).toBeLessThan(2400);
+            expect(lines[lines.length - 1]).toBe('[cancelled; process group killed]');
+            expect(Number(lines[1])).toBe(pid);
+            expect(await pidGone(pid, 1000)).toBe(true);
+        } finally {
+            controller.abort();
+            await pending;
+        }
     }, SLOW);
 
     // Contract cancel: a request already cancelled never starts the command.
@@ -570,8 +592,10 @@ describe('bash tool', () => {
         const text = await run({ command: cmd, cwd: tmpDir });
         expect(text).toBe(`${real}$ ${cmd}\nstarted\n[exit code 3; output after exit cut off]`);
         if (process.platform !== 'win32') {
-            const sig = '(sleep 1; echo late) & kill -SEGV $$';
-            expect(await run({ command: sig, cwd: tmpDir })).toBe(`${real}$ ${sig}\n[terminated by SIGSEGV; output after exit cut off]`);
+            // SIGKILL exercises the same signal-death/pipe-grace branch
+            // without a core-dump handler delaying the actual shell exit.
+            const sig = '(sleep 1; echo late) & kill -KILL $$';
+            expect(await run({ command: sig, cwd: tmpDir })).toBe(`${real}$ ${sig}\n[terminated by SIGKILL; output after exit cut off]`);
         }
     }, SLOW);
 

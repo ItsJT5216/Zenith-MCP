@@ -515,13 +515,13 @@ Zero-dependency TypeScript compression codec library.
 
 BMX-Plus (`BMXPlusIndex` class) is an original, unpublished lexical search algorithm created by the project author. It uses **no pre-trained models** — it is a pure algorithmic scoring function built on BM25's proven TF saturation curve with three innovations:
 
-1. **Term-adaptive entropy-aware IDF** — Each term receives a scaling factor γ_t = IDF_t / IDF_max. Rare terms get full entropy weight; common terms get none — independent of corpus size.
+1. **Term-adaptive entropy-aware IDF** — Each term receives a scaling factor γ_t = β × IDF_t / IDF_max. Rare terms get the most entropy weight and common terms the least; β scales this weighting by corpus (see below).
 2. **Variance-blended informativeness** — Shannon entropy (when TFs vary across documents) is smoothly blended with IDF-derived informativeness (1 − df/N) using TF variance as the interpolation weight, avoiding hard discontinuities.
 3. **tanh Soft-AND coverage bonus** — Inspired by RankEvolve, a `tanh(termScore)` coverage accumulator rewards documents that match multiple query terms rather than letting a single dominant term inflate the score.
 
 All scoring is executed within a **Term-At-A-Time (TAAT) posting-list architecture** — the primary source of BMX-Plus's speed advantage over document-at-a-time BM25 implementations. Additional algorithmic details:
 
-- **Self-tuning parameters**: α and β are derived from corpus statistics (average document length, total document count) — no manual tuning required.
+- **Corpus-adaptive β**: β = 1 when indexed documents average fewer than 150 terms; at or above 150, β = 1 / ln(1 + N), where N is the number of indexed documents. β is derived from these corpus statistics and has no manual override.
 - **Lucene-variant IDF**: `log((N − df + 0.5) / (df + 0.5) + 1)` (always non-negative).
 - **Fast sigmoid**: Padé rational approximation to σ(x) for entropy computation (|error| < 0.01, branch-free hot path).
 - **Lazy entropy recomputation**: Incremental updates (`updateIndex`/`removeFromIndex`) mark terms dirty; entropies are flushed only for query-relevant terms at search time.

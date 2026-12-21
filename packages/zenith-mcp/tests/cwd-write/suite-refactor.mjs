@@ -104,7 +104,7 @@ export async function runRefactorSuite(server, F, rec, cov, ctx) {
     cov.planned(T, transport, 1);
     await invoke(stepCtx, { mode: 'restore', symbol: 'targetFn', file: aFile, version: 0 }, {
       expectedProject: proj, expectedTarget: aAbs, labels: [...labels, 'restore', 'rollback'],
-      verify: (r) => {
+      verify: () => {
         const a = readF(aAbs);
         const ok = a === aBase;
         return { ok, reason: ok ? 'restore rolled a.js back to the pre-edit snapshot' : 'restore did not restore original' };
@@ -119,7 +119,6 @@ export async function runRefactorSuite(server, F, rec, cov, ctx) {
   // + a dryRun apply (validation without writing) per step so we exercise the
   // pipeline against the active project without pinning persistence. Real
   // mutations + rollback happen in the registered consent case below.
-  let firstDetectionDone = false;
   await ctx.driveTransitions(async (stepCtx) => {
     const proj = stepCtx.proj;
     // loadDiff against this step's project (explicit file targets)
@@ -145,7 +144,6 @@ export async function runRefactorSuite(server, F, rec, cov, ctx) {
         assertionReason: 'no index from loadDiff for dryRun apply', labels: ['setup-failure'] });
       cov.observe(T, transport, rec.records[rec.records.length - 1]);
     }
-    firstDetectionDone = true;
   });
 
   // ---- Registered persistence-consent happy path + rollback (in A) ----------
@@ -168,7 +166,7 @@ export async function runRefactorSuite(server, F, rec, cov, ctx) {
         cov.planned(T, transport, 1);
         await invoke(A, { mode: 'apply', payload: `helperBeta ${i2.join(',')}\nfunction helperBeta() { return 'beta-reapply'; }\n` }, {
           expectedProject: proj, expectedTarget: bAbs, labels: ['persistence-consent', 'apply', 'cache-prime'],
-          verify: (r) => ({ ok: readF(bAbs)?.includes('beta-reapply'), reason: 'primed helperBeta edit for reapply' }) });
+          verify: () => ({ ok: readF(bAbs)?.includes('beta-reapply'), reason: 'primed helperBeta edit for reapply' }) });
         // reapply the cached helperBeta pattern to a fresh target symbol helperAlpha
         cov.planned(T, transport, 1);
         await invoke(A, { mode: 'reapply', symbolGroup: 'helperBeta', newTargets: [{ symbol: 'helperAlpha', file: 'src/a.js' }] }, {

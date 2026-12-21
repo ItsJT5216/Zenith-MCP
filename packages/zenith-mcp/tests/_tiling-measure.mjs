@@ -630,7 +630,7 @@ async function main() {
 
     const rows = [];
     for (const relPath of TARGETS) {
-        // eslint-disable-next-line no-await-in-loop -- sequential by design: shared DB, deterministic order
+        // Sequential by design: shared DB, deterministic order.
         const row = await measureFile(db, relPath);
         rows.push(row);
     }

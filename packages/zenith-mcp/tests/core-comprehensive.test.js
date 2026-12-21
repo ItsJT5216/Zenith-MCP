@@ -18,21 +18,11 @@
  */
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
-import fsp from 'fs/promises';
 import path from 'path';
 import os from 'os';
-import { execFileSync } from 'child_process';
 
 function mkTmpDir() {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'core-comp-'));
-}
-
-function mkTmpGitRepo() {
-    const dir = mkTmpDir();
-    execFileSync('git', ['init'], { cwd: dir, stdio: 'pipe' });
-    execFileSync('git', ['config', 'user.email', 'test@test.com'], { cwd: dir, stdio: 'pipe' });
-    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir, stdio: 'pipe' });
-    return dir;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -446,7 +436,7 @@ describe('isSensitive — exhaustive pattern coverage', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('lastRipgrepError — state transitions', () => {
     it('is null after successful search', async () => {
-        const { ripgrepSearch, lastRipgrepError, ripgrepAvailable } = await import('../dist/core/shared.js');
+        const { ripgrepSearch, ripgrepAvailable } = await import('../dist/core/shared.js');
         const available = await ripgrepAvailable();
         if (!available) return;
 

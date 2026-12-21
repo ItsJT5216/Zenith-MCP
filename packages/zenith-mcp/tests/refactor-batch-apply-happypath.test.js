@@ -5,7 +5,6 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { register } from '../dist/tools/refactor_batch.js';
-import { getDb } from '../dist/core/symbol-index.js';
 import { resetProjectContext, getProjectContext } from '../dist/core/project-context.js';
 
 function makeServer() {
@@ -67,7 +66,7 @@ describe('refactor_batch full happy path', () => {
         const handler = s.tool.handler;
 
         // 1. Query
-        const qRes = await handler({
+        await handler({
             mode: 'query', target: 'targetFn', fileScope: 'hp_a.js',
             direction: 'forward', depth: 1,
         });

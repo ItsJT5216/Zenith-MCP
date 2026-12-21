@@ -47,7 +47,7 @@ describe('Grammar ABI compatibility probe', () => {
 
             // Capture stderr to verify the probe's warning
             originalStderrWrite = process.stderr.write.bind(process.stderr);
-            process.stderr.write = (chunk, ...args) => {
+            process.stderr.write = (chunk) => {
                 stderrOutput += String(chunk);
                 return true;
             };

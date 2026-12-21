@@ -43,7 +43,7 @@ const F = buildFixtures(FIX);
 const rec = new Recorder(OUT_DIR, LABEL);
 const cov = new Coverage();
 
-const seam = await createSeamObserver(REPO, HOME);
+const seam = await createSeamObserver(REPO);
 // Register the real handlers for the black-box-invisible owned tools + bash (as a
 // black-box cross-check) so we observe the dispatch root for each.
 for (const tf of ['write_file.js', 'edit_file.js', 'filesystem.js', 'refactor_batch.js', 'stash_restore.js', 'bash.js']) {

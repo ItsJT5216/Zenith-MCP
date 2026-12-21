@@ -1,6 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import os from 'os';
-import path from 'path';
 
 import {
     convertToWindowsPath,
@@ -10,7 +9,6 @@ import {
 
 describe('path-utils', () => {
     const originalPlatform = process.platform;
-    const originalHomedir = os.homedir;
 
     beforeEach(() => {
         vi.resetAllMocks();

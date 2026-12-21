@@ -435,13 +435,11 @@ export function selectDropsToBand(
   const openCharge = new Int32Array(n);
   const closeCharge = new Int32Array(n);
   const wArr = new Int32Array(n);
-  let Rcap = 0;
   let maxWeight = 0;
   for (let i = 0; i < n; i++) {
     const w = weights[i] ?? 0;
     wArr[i] = w;
     if (w > maxWeight) maxWeight = w;
-    if (eligible[i] === true) Rcap += w;
     openCharge[i] = markerFixed + digits(lines[i] ?? 0);
     closeCharge[i] = i >= 1 ? digits(lines[i - 1] ?? 0) : 0;
   }
@@ -622,7 +620,7 @@ export function selectDropsToBand(
       if (delta > 0) {
         const wordShift = delta >>> 5;
         const bitShift = delta & 31;
-        let lo = sLoW + wordShift;
+        const lo = sLoW + wordShift;
         let hi = sHiW + wordShift + (bitShift === 0 ? 0 : 1);
         if (hi > WORDS - 1) hi = WORDS - 1;
         if (bitShift === 0) {

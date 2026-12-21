@@ -48,7 +48,7 @@ describe('search_files tool — files mode', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('finds files matching a glob pattern', async () => {
@@ -133,7 +133,7 @@ describe('search_files tool — content mode', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('finds content matching a regex query', async () => {

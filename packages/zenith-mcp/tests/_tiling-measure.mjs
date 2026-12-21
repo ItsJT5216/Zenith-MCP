@@ -452,7 +452,7 @@ async function measureFile(db, relPath) {
     }
 
     // ── AUTHORITATIVE VERDICT (C1): the real gate. STRING ⇒ compresses. ──────────
-    let cfResult = null;
+    let cfResult;
     try {
         cfResult = compressFile({ source: prefixed, maxChars, facts });
     } catch (err) {

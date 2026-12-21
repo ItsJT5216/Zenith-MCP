@@ -267,10 +267,12 @@ class BMXPlusIndex {
       }
 
       for (const [term, count] of termCounts.entries()) {
-        if (!this._postingLists.has(term)) {
-          this._postingLists.set(term, new Map());
+        let posting = this._postingLists.get(term);
+        if (posting === undefined) {
+          posting = new Map();
+          this._postingLists.set(term, posting);
         }
-        this._postingLists.get(term)!.set(cid, count);
+        posting.set(cid, count);
 
         this._docFreqs.set(term, (this._docFreqs.get(term) ?? 0) + 1);
         this._termTotalFreqs.set(
@@ -356,7 +358,8 @@ class BMXPlusIndex {
 
       for (const [cid, tf] of posting.entries()) {
         // BM25 TF saturation — proven, well-calibrated
-        const dl = docLengths.get(cid)!;
+        const dl = docLengths.get(cid);
+        if (dl === undefined) throw new Error(`BMX+: posting references document "${cid}" with no recorded length`);
         const tfSat = (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * dl / avgdl));
 
         const termScore = eidf * tfSat * qTf;
@@ -378,11 +381,14 @@ class BMXPlusIndex {
     // Sort descending by score
     finalScores.sort((a, b_) => b_[1] - a[1]);
 
-    if (this.normalizeScores && finalScores.length > 0) {
-      const maxScore = finalScores[0]![1];
+    const top = finalScores[0];
+    if (this.normalizeScores && top !== undefined) {
+      const maxScore = top[1];
       if (maxScore > 0.0) {
         for (let i = 0; i < finalScores.length; i++) {
-          finalScores[i] = [finalScores[i]![0], finalScores[i]![1] / maxScore];
+          const entry = finalScores[i];
+          if (entry === undefined) continue;
+          finalScores[i] = [entry[0], entry[1] / maxScore];
         }
       }
     }

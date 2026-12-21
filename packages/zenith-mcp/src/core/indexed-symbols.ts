@@ -186,9 +186,11 @@ export async function loadSymbolInFile(
     //     `findSymbol()` stripped nameFilter for exactly this reason
     //     (see symbols.ts:findSymbol — `const { nameFilter: _, ...restOptions }`),
     //     so stripping it here preserves findSymbol compatibility.
-    // Using rest-destructure (rather than `{ ...opts, kindFilter: undefined }`)
+    // Copying and deleting (rather than `{ ...opts, kindFilter: undefined }`)
     // keeps us compatible with `exactOptionalPropertyTypes: true`.
-    const { kindFilter: _unusedKindFilter, nameFilter: _unusedNameFilter, ...restOpts } = opts;
+    const restOpts: SymbolFilterOptions = { ...opts };
+    delete restOpts.kindFilter;
+    delete restOpts.nameFilter;
     return applyFilters(matches, restOpts);
 }
 

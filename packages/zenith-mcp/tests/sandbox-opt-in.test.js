@@ -55,7 +55,7 @@ describe('sandbox-opt-in — A. behavioral: sandbox OFF by default (the primary 
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it(
@@ -170,7 +170,7 @@ describe('sandbox-opt-in — A. behavioral: sandbox OFF by default (the primary 
 
                 await expect(fsc.validatePath(tmpDir)).resolves.toBe(realTmpDir);
             } finally {
-                try { fs.rmSync(extraDir, { recursive: true, force: true }); } catch {}
+                try { fs.rmSync(extraDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
             }
         },
     );
@@ -192,7 +192,7 @@ describe('sandbox-opt-in — A. behavioral: sandbox OFF by default (the primary 
                 await expect(fsc.validatePath(extraDir)).resolves.toBe(realExtraDir);
                 await expect(fsc.validatePath(tmpDir)).rejects.toThrow('Access denied');
             } finally {
-                try { fs.rmSync(extraDir, { recursive: true, force: true }); } catch {}
+                try { fs.rmSync(extraDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
             }
         },
     );

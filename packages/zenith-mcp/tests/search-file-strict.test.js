@@ -68,7 +68,7 @@ describe('search_file — symbol mode, nearLine conditioning', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('finds single unique symbol without nearLine', async () => {
@@ -164,7 +164,7 @@ describe('search_file — grep mode, lastEntry guard', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('does not emit the same line twice', async () => {

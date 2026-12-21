@@ -25,14 +25,14 @@ class GitHubCopilotAdapter extends MCPConfigAdapter {
     return JSON.parse(readFileSync(p, "utf-8"));
   }
 
-  writeConfig(data: Record<string, any>) {
-    const p = this.configPath()!;
+  writeConfig(data: Record<string, unknown>) {
+    const p = this.configPath();
     this.backup(p);
     mkdirSync(join(p, ".."), { recursive: true });
     writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf-8");
   }
 
-  registerServer(name: string, config: Record<string, any>) {
+  registerServer(name: string, config: Record<string, unknown>) {
     const data = this.readConfig();
     if (!data.mcpServers) data.mcpServers = {};
     data.mcpServers[name] = config;

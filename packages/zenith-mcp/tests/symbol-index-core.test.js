@@ -24,7 +24,7 @@ describe('symbol-index — findRepoRoot', () => {
         const root = findRepoRoot(dir);
         expect(root).toBeTruthy();
         expect(root).toBe(path.resolve(dir));
-        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('returns root for a file inside a git repo', async () => {
@@ -34,7 +34,7 @@ describe('symbol-index — findRepoRoot', () => {
         fs.writeFileSync(filePath, 'const x = 1;');
         const root = findRepoRoot(filePath);
         expect(root).toBe(path.resolve(dir));
-        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('returns null for non-git directory', async () => {
@@ -42,7 +42,7 @@ describe('symbol-index — findRepoRoot', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-git-'));
         const root = findRepoRoot(dir);
         expect(root).toBeNull();
-        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 });
 
@@ -79,7 +79,7 @@ describe('symbol-index — snapshotSymbol & getVersionHistory', () => {
     });
 
     afterEach(() => {
-        try { closeDb(db); } catch {}
+        try { closeDb(db); } catch { /* db may be unset if setup failed; a close error must not mask the test result */ }
     });
 
     it('snapshotSymbol inserts a version row', async () => {
@@ -160,7 +160,7 @@ describe('symbol-index — getVersionText', () => {
     });
 
     afterEach(() => {
-        try { closeDb(db); } catch {}
+        try { closeDb(db); } catch { /* db may be unset if setup failed; a close error must not mask the test result */ }
     });
 
     it('returns original text for existing version', async () => {
@@ -197,7 +197,7 @@ describe('symbol-index — restoreVersion', () => {
     });
 
     afterEach(() => {
-        try { closeDb(db); } catch {}
+        try { closeDb(db); } catch { /* db may be unset if setup failed; a close error must not mask the test result */ }
     });
 
     it('restores original text from version', async () => {
@@ -251,8 +251,8 @@ describe('symbol-index — ensureIndexFresh stale purge', () => {
     });
 
     afterEach(() => {
-        try { closeDb(db); } catch {}
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { closeDb(db); } catch { /* db may be unset if setup failed; a close error must not mask the test result */ }
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     // Covers edge case missing from symbol-index tests: freshness checks must
@@ -295,7 +295,7 @@ describe('symbol-index — pruneOldSessions', () => {
     });
 
     afterEach(() => {
-        try { closeDb(db); } catch {}
+        try { closeDb(db); } catch { /* db may be unset if setup failed; a close error must not mask the test result */ }
     });
 
     it('deletes versions from other sessions', async () => {

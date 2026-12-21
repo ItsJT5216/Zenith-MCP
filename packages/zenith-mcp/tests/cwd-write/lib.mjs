@@ -50,7 +50,7 @@ export function expectedBoundary(startDir) {
   const home = realpathSafe(process.env.HOME || '/nonexistent');
   const root = path.parse(dir).root;
   while (true) {
-    for (const m of MARKERS) { try { fs.statSync(path.join(dir, m)); return dir; } catch {} }
+    for (const m of MARKERS) { try { fs.statSync(path.join(dir, m)); return dir; } catch { /* marker absent in this dir; try the next one */ } }
     if (dir === root || dir === home) return null;
     const parent = path.dirname(dir);
     if (parent === dir) return null;

@@ -108,7 +108,7 @@ describe('lib applyFileEdits', () => {
                 applyFileEdits(filePath, [{ oldText: '', newText: 'replacement' }], true)
             ).rejects.toThrow('applyFileEdits: oldText must not be empty');
         } finally {
-            try { await fs.rm(tempDir, { recursive: true, force: true }); } catch {}
+            try { await fs.rm(tempDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
         }
     });
 });

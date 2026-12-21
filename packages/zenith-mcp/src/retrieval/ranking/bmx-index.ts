@@ -196,7 +196,7 @@ export class BMXIndex {
     }
 
     // Precompute IDF (Lucene variant)
-    for (const [term, data] of this._terms) {
+    for (const data of this._terms.values()) {
       data.idf = Math.log(((this._totalDocs - data.docFreq + 0.5) / (data.docFreq + 0.5)) + 1.0);
     }
 
@@ -238,7 +238,8 @@ export class BMXIndex {
 
     const scores = new Map<string, number>();
     for (const chunkId of candidateIds) {
-      const docTokens = this._documents.get(chunkId)!;
+      const docTokens = this._documents.get(chunkId);
+      if (!docTokens) continue;
       const score = this._scoreDocument(chunkId, docTokens, uniqueQuery, queryTokens, normEntropy, eBar, m);
       if (score > 0) scores.set(chunkId, score);
     }
@@ -332,12 +333,8 @@ export class BMXIndex {
       data.totalFreq += count;
       data.postingListTFs.set(chunkId, count);
       data.invertedIndex.add(chunkId);
-      affectedTerms.add(term);
-    }
-
-    for (const term of affectedTerms) {
-      const data = this._terms.get(term)!;
       data.idf = Math.log(((this._totalDocs - data.docFreq + 0.5) / (data.docFreq + 0.5)) + 1.0);
+      affectedTerms.add(term);
     }
 
     for (const t of affectedTerms) this._dirtyTerms.add(t);
@@ -347,9 +344,8 @@ export class BMXIndex {
   }
 
   removeFromIndex(chunkId: string): boolean {
-    if (!this._documents.has(chunkId)) return false;
-
-    const tokens = this._documents.get(chunkId)!;
+    const tokens = this._documents.get(chunkId);
+    if (!tokens) return false;
     const termCounts = new Map<string, number>();
     for (const t of tokens) termCounts.set(t, (termCounts.get(t) ?? 0) + 1);
 
@@ -373,13 +369,9 @@ export class BMXIndex {
       if (data.docFreq <= 0) {
         this._terms.delete(term);
       } else {
+        data.idf = Math.log(((this._totalDocs - data.docFreq + 0.5) / (data.docFreq + 0.5)) + 1.0);
         affectedTerms.add(term);
       }
-    }
-
-    for (const term of affectedTerms) {
-      const data = this._terms.get(term)!;
-      data.idf = Math.log(((this._totalDocs - data.docFreq + 0.5) / (data.docFreq + 0.5)) + 1.0);
     }
     for (const t of affectedTerms) this._dirtyTerms.add(t);
     this._alpha = this._computeAlpha();

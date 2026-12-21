@@ -242,7 +242,7 @@ describe('validateDirectories', () => {
         try {
             const fs = require('fs');
             if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
-        } catch {}
+        } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('passes for valid directories', async () => {

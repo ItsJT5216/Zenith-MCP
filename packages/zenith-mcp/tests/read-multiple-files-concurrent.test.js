@@ -66,7 +66,7 @@ describe('read_multiple_files — concurrency (parallelMap)', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('reads exactly 8 files (default concurrency boundary)', async () => {

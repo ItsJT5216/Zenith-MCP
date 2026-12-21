@@ -40,14 +40,14 @@ class ClaudeDesktopAdapter extends MCPConfigAdapter {
     return JSON.parse(readFileSync(p, "utf-8"));
   }
 
-  writeConfig(data: Record<string, any>) {
-    const p = this.configPath()!;
+  writeConfig(data: Record<string, unknown>) {
+    const p = this.configPath();
     this.backup(p);
     mkdirSync(join(p, ".."), { recursive: true });
     writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf-8");
   }
 
-  registerServer(name: string, config: Record<string, any>) {
+  registerServer(name: string, config: Record<string, unknown>) {
     const data = this.readConfig();
     if (!data.mcpServers) data.mcpServers = {};
     data.mcpServers[name] = config;
@@ -55,7 +55,7 @@ class ClaudeDesktopAdapter extends MCPConfigAdapter {
   }
 
   discoverServers() {
-    const result: Record<string, Record<string, any>> = (this.readConfig().mcpServers || {}) as Record<string, Record<string, any>>;
+    const result: Record<string, Record<string, unknown>> = (this.readConfig().mcpServers || {}) as Record<string, Record<string, unknown>>;
 
     for (const path of this.claudeCodePaths()) {
       if (!existsSync(path)) continue;
@@ -68,7 +68,7 @@ class ClaudeDesktopAdapter extends MCPConfigAdapter {
               if (serverName in result) {
                 console.warn(`Server '${serverName}' from Claude Code config (${path}) overwrites entry from Claude Desktop config`);
               }
-              result[serverName] = serverConfig as Record<string, any>;
+              result[serverName] = serverConfig as Record<string, unknown>;
             }
           }
         }

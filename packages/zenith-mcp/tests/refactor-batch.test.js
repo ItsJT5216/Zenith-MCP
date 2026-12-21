@@ -106,7 +106,7 @@ function callerC() {
 
 afterAll(async () => {
     resetProjectContext();
-    try { await fs.rm(tmpRepo, { recursive: true, force: true }); } catch {}
+    try { await fs.rm(tmpRepo, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
 });
 
 // -----------------------------------------------------------------------------

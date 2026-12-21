@@ -113,7 +113,7 @@ describe('directory tool — symbol-summary size cap (review [V])', () => {
 
     afterEach(() => {
         vi.clearAllMocks();
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     // Collect every absolute path the symbol loaders were asked to load.

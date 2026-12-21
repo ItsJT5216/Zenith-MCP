@@ -38,23 +38,11 @@ export interface RetrievalLogger {
 }
 
 export class NullRetrievalLogger implements RetrievalLogger {
-  async log(_event: RankingEvent): Promise<void> {}
-  async logRetrieval(
-    _context: RetrievalContext,
-    _results: ScoredTool[],
-    _latencyMs: number
-  ): Promise<void> {}
-  async logRetrievalMiss(_toolName: string, _context: RetrievalContext): Promise<void> {}
-  async logToolSequence(
-    _sessionId: string,
-    _toolA: string,
-    _toolB: string
-  ): Promise<void> {}
-  async logAlert(
-    _alertName: string,
-    _message: string,
-    _details?: Record<string, unknown>
-  ): Promise<void> {}
+  async log(): Promise<void> {}
+  async logRetrieval(): Promise<void> {}
+  async logRetrievalMiss(): Promise<void> {}
+  async logToolSequence(): Promise<void> {}
+  async logAlert(): Promise<void> {}
 }
 
 export class FileRetrievalLogger implements RetrievalLogger {

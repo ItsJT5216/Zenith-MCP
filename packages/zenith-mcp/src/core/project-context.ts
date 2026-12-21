@@ -277,7 +277,7 @@ export class ProjectContext {
      * does NOT persist to SQLite, does NOT block auto-switching.
      * Only binds if it matches a registered project.
      */
-    registerSessionRoot(rootPath: string, _name?: string): void {
+    registerSessionRoot(rootPath: string): void {
         const normalizedRoot = normalizePath(path.resolve(rootPath));
         if (this._explicit) return;
 

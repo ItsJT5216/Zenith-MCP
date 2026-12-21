@@ -97,7 +97,9 @@ function findMatch(content: string, oldText: string, nearLine: number | undefine
     for (let i = searchStart; i <= searchEnd - strippedOld.length; i++) {
         let isMatch = true;
         for (let j = 0; j < strippedOld.length; j++) {
-            if (contentLines[i + j]!.trim() !== strippedOld[j]) { // nosemgrep
+            const contentLine = contentLines[i + j];
+            if (contentLine === undefined) throw new Error(`findMatch: line index ${i + j} is out of range.`);
+            if (contentLine.trim() !== strippedOld[j]) { // nosemgrep
                 isMatch = false;
                 break;
             }
@@ -127,10 +129,11 @@ function findOccurrence(haystack: string, needle: string, nearLine: number | und
         pos = idx + 1;
     }
 
-    if (occurrences.length === 0) return -1;
-    if (occurrences.length === 1) return occurrences[0]!;
+    const first = occurrences[0];
+    if (first === undefined) return -1;
+    if (occurrences.length === 1) return first;
 
-    let best = occurrences[0]!;
+    let best = first;
     let bestDist = Infinity;
     for (const idx of occurrences) {
         const lineNum = haystack.slice(0, idx).split('\n').length;
@@ -155,8 +158,8 @@ function mapTrimmedIndex(original: string, trimmed: string, trimmedIdx: number):
 
     const origLines = normalizedOrig.split('\n');
     let origIdx = 0;
-    for (let i = 0; i < lineNum; i++) {
-        origIdx += origLines[i]!.length + 1; // nosemgrep
+    for (const origLine of origLines.slice(0, lineNum)) {
+        origIdx += origLine.length + 1; // nosemgrep
     }
 
     // Map the column: the trimmed column maps to the same column in the original
@@ -179,12 +182,14 @@ function findOriginalEnd(content: string, startIdx: number, numLines: number): n
 function generateDiagnostic(content: string, oldText: string, editIndex: number, isBatch: boolean | undefined): string {
     const tag = isBatch ? `Edit #${editIndex + 1}: ` : '';
     const oldLines = normalizeLineEndings(oldText).split('\n');
-    const firstOldLine = oldLines[0]!.trim();
+    const rawFirstOldLine = oldLines[0];
+    if (rawFirstOldLine === undefined) throw new Error('generateDiagnostic: split() returned no lines.');
+    const firstOldLine = rawFirstOldLine.trim();
     const lines = content.split('\n');
 
-    for (let i = 0; i < lines.length; i++) {
-        if (lines[i]!.trim().includes(firstOldLine) || // nosemgrep
-            (lines[i]!.trim().length > 5 && firstOldLine.includes(lines[i]!.trim()))) { // nosemgrep
+    for (const [i, line] of lines.entries()) {
+        if (line.trim().includes(firstOldLine) || // nosemgrep
+            (line.trim().length > 5 && firstOldLine.includes(line.trim()))) { // nosemgrep
             return `${tag}oldContent not found. Near line ${i + 1}.`;
         }
     }
@@ -192,8 +197,8 @@ function generateDiagnostic(content: string, oldText: string, editIndex: number,
     for (const oldLine of oldLines) {
         const trimmed = oldLine.trim();
         if (!trimmed) continue;
-        for (let i = 0; i < lines.length; i++) {
-            if (lines[i]!.includes(trimmed)) { // nosemgrep
+        for (const [i, line] of lines.entries()) {
+            if (line.includes(trimmed)) { // nosemgrep
                 return `${tag}oldContent not found. Near line ${i + 1}.`;
             }
         }
@@ -266,32 +271,37 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             // to filter false-positive candidates.
             const startInputLines = normalizeLineEndings(edit.block_start).split('\n');
             const endInputLines = normalizeLineEndings(edit.block_end).split('\n');
-            const anchorStart = startInputLines[0]!.trim();
-            const anchorEnd = endInputLines[endInputLines.length - 1]!.trim();
+            const firstStartLine = startInputLines[0];
+            const lastEndLine = endInputLines[endInputLines.length - 1];
+            if (firstStartLine === undefined || lastEndLine === undefined) {
+                throw new Error('applyEditList: split() returned no lines for block anchors.');
+            }
+            const anchorStart = firstStartLine.trim();
+            const anchorEnd = lastEndLine.trim();
 
             // Collect intermediate lines for verification (all lines between
             // the first line of block_start and the last line of block_end).
             // These must appear in order within the candidate range.
             const verifyLines: string[] = [];
-            for (let v = 1; v < startInputLines.length; v++) {
-                const trimmed = startInputLines[v]!.trim();
+            for (const inputLine of startInputLines.slice(1)) {
+                const trimmed = inputLine.trim();
                 if (trimmed) verifyLines.push(trimmed);
             }
-            for (let v = 0; v < endInputLines.length - 1; v++) {
-                const trimmed = endInputLines[v]!.trim();
+            for (const inputLine of endInputLines.slice(0, -1)) {
+                const trimmed = inputLine.trim();
                 if (trimmed) verifyLines.push(trimmed);
             }
 
             const candidates: Array<{ start: number; end: number }> = [];
             for (let s = 0; s < lines.length; s++) {
-                if (lines[s]!.trim() !== anchorStart) continue;
+                if (lines[s]?.trim() !== anchorStart) continue;
                 for (let e = s; e < lines.length; e++) {
-                    if (lines[e]!.trim() !== anchorEnd) continue;
+                    if (lines[e]?.trim() !== anchorEnd) continue;
                     // Verify intermediate lines exist in order within [s, e]
                     if (verifyLines.length > 0) {
                         let vi = 0;
                         for (let k = s + 1; k < e && vi < verifyLines.length; k++) {
-                            if (lines[k]!.trim() === verifyLines[vi]) vi++;
+                            if (lines[k]?.trim() === verifyLines[vi]) vi++;
                         }
                         if (vi < verifyLines.length) continue; // intermediate verification failed
                     }
@@ -307,12 +317,13 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
 
             let chosen: { start: number; end: number } | undefined;
             if (candidates.length === 1) {
-                chosen = candidates[0]!;
+                chosen = candidates[0];
             } else {
                 // Check disambiguations map (from stashRestore corrections)
                 const dis = disambiguations?.get(i);
                 if (dis?.startLine !== undefined) {
-                    chosen = candidates.find(c => c.start === dis.startLine! - 1);
+                    const disStartLine = dis.startLine;
+                    chosen = candidates.find(c => c.start === disStartLine - 1);
                     if (!chosen) {
                         errors.push({ i, msg: `${tag}no match at line ${dis.startLine}.` });
                         continue;
@@ -325,13 +336,17 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
                         candidates.sort((a, b) =>
                             Math.abs(a.start - (nearLine - 1)) - Math.abs(b.start - (nearLine - 1))
                         );
-                        chosen = candidates[0]!;
+                        chosen = candidates[0];
                     } else {
                         const locs = candidates.map(c => `lines ${c.start + 1}-${c.end + 1}`).join(', ');
                         errors.push({ i, msg: `${tag}Ambiguous: ${locs}. Provide startLine or nearLine.` });
                         continue;
                     }
                 }
+            }
+
+            if (chosen === undefined) {
+                throw new Error('applyEditList: no block candidate chosen from a non-empty candidate list.');
             }
 
             const normalizedNew = normalizeLineEndings(edit.replacement_block);
@@ -372,7 +387,10 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             // can be located for the file (e.g. file outside any known
             // project) — that's the same user-facing surface as the
             // prior "symbol queries not available" branch.
-            const symbolMatches = await loadSymbolInFile(filePath, edit.symbol!, findSymbolOpts);
+            if (edit.symbol === undefined) {
+                throw new Error(`${tag}symbol mode requires symbol.`);
+            }
+            const symbolMatches = await loadSymbolInFile(filePath, edit.symbol, findSymbolOpts);
             if (symbolMatches === null) {
                 errors.push({ i, msg: `${tag}Symbol queries not available for ${langName}. Use block or content mode instead.` });
                 continue;
@@ -406,14 +424,17 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             }
             const lines = workingContent.split('\n');
             const originalText = lines.slice(startLine - 1, endLine).join('\n');
-            const normalizedNew = normalizeLineEndings(edit.newText!);
+            if (edit.newText === undefined) {
+                throw new Error(`${tag}symbol mode requires newText.`);
+            }
+            const normalizedNew = normalizeLineEndings(edit.newText);
             const symAddedLines = normalizedNew.split('\n');
             const symRemovedCount = endLine - (startLine - 1);
             lines.splice(startLine - 1, symRemovedCount, ...symAddedLines);
             lineShifts.push({ start: startLine, delta: symAddedLines.length - symRemovedCount, removed: symRemovedCount });
             workingContent = lines.join('\n');
             pendingSnapshots.push({
-                symbol: edit.symbol!,
+                symbol: edit.symbol,
                 originalText,
                 line: startLine,
                 filePath: filePath,
@@ -425,12 +446,19 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
         if (edit.mode === 'content') {
             const dis = disambiguations?.get(i);
             const nearLine = dis?.nearLine ?? edit.nearLine;
-            const match = findMatch(workingContent, edit.oldContent!, nearLine);
+            const oldContent = edit.oldContent;
+            if (oldContent === undefined) {
+                throw new Error(`${tag}content mode requires oldContent.`);
+            }
+            const match = findMatch(workingContent, oldContent, nearLine);
             if (!match) {
-                errors.push({ i, msg: generateDiagnostic(workingContent, edit.oldContent!, i, isBatch) });
+                errors.push({ i, msg: generateDiagnostic(workingContent, oldContent, i, isBatch) });
                 continue;
             }
-            const normalizedNew = normalizeLineEndings(edit.newContent!);
+            if (edit.newContent === undefined) {
+                throw new Error(`${tag}content mode requires newContent.`);
+            }
+            const normalizedNew = normalizeLineEndings(edit.newContent);
             // Finding N1: content-mode mutates `workingContent` via string
             // splicing (no `lines.splice`), but the replacement can still
             // change the line count — and the ledger must record every
@@ -449,8 +477,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             if (match.strategy === 'indent-stripped') {
                 const matchedLines = match.matchedText.split('\n');
                 const newLines = normalizedNew.split('\n');
-                const originalIndent = matchedLines[0]!.match(/^\s*/)?.[0] || '';
-                const oldIndent = normalizeLineEndings(edit.oldContent!).split('\n')[0]!.match(/^\s*/)?.[0] || '';
+                const originalIndent = matchedLines[0]?.match(/^\s*/)?.[0] || '';
+                const oldIndent = normalizeLineEndings(oldContent).split('\n')[0]?.match(/^\s*/)?.[0] || '';
                 const reindentedNew = newLines.map((line, j) => {
                     if (j === 0) return originalIndent + line.trimStart();
                     const lineIndent = line.match(/^\s*/)?.[0] || '';

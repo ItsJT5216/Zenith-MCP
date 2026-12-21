@@ -364,7 +364,10 @@ export function register(server: ToolServer, ctx: ToolContext) {
             else {
                 contextLines = args.contextLines ?? DEFAULT_CONTEXT;
                 workList = [];
-                for (const entry of args.selection!) {
+                if (!args.selection) {
+                    return { content: [{ type: 'text' as const, text: 'selection required for loadDiff (or use loadMore=true to continue).' }] };
+                }
+                for (const entry of args.selection) {
                     if (typeof entry === 'number') {
                         if (!cached || !cached.results || !cached.results.length) {
                             return { content: [{ type: 'text' as const, text: 'Run query first.' }] };
@@ -459,9 +462,11 @@ export function register(server: ToolServer, ctx: ToolContext) {
             const modalBySymbol = new Map<string, SymbolStructure>();
             const bySymbol = new Map<string, RawOccurrence[]>();
             for (const occ of occurrences) {
-                if (!bySymbol.has(occ.symbol))
-                    bySymbol.set(occ.symbol, []);
-                bySymbol.get(occ.symbol)!.push(occ);
+                const symbolOccs = bySymbol.get(occ.symbol);
+                if (symbolOccs)
+                    symbolOccs.push(occ);
+                else
+                    bySymbol.set(occ.symbol, [occ]);
             }
             for (const [symName, group] of bySymbol) {
                 if (group.length < 2)
@@ -536,8 +541,9 @@ export function register(server: ToolServer, ctx: ToolContext) {
                 endLine: o.endLine,
                 flag: flagByOccurrence.get(o) || null,
             }));
-            const priorOccurrences: LoadedOccurrence[] = (args.loadMore && Array.isArray(cached?.occurrences))
-                ? cached!.occurrences!
+            const cachedOccurrences = cached?.occurrences;
+            const priorOccurrences: LoadedOccurrence[] = (args.loadMore && Array.isArray(cachedOccurrences))
+                ? cachedOccurrences
                 : [];
             _loadCache.set(cacheKey, {
                 results: cached?.results || [],
@@ -585,9 +591,11 @@ export function register(server: ToolServer, ctx: ToolContext) {
             // Build symbolName -> [occurrence] map, preserving the indices load printed.
             const loadedSymbols = new Map<string, LoadedOccurrence[]>();
             for (const occ of cached.occurrences) {
-                if (!loadedSymbols.has(occ.symbol))
-                    loadedSymbols.set(occ.symbol, []);
-                loadedSymbols.get(occ.symbol)!.push(occ);
+                const symbolOccs = loadedSymbols.get(occ.symbol);
+                if (symbolOccs)
+                    symbolOccs.push(occ);
+                else
+                    loadedSymbols.set(occ.symbol, [occ]);
             }
             // Flag set: every cached occurrence with a `flag` is an outlier.
             const flaggedIndices = new Set<number>();
@@ -623,7 +631,7 @@ export function register(server: ToolServer, ctx: ToolContext) {
             // Gate: syntax.
             for (const g of groups) {
                 const occList = loadedSymbols.get(g.symbol);
-                const firstOcc = occList!.find(o => g.indices.includes(o.index)) || occList![0];
+                const firstOcc = occList?.find(o => g.indices.includes(o.index)) || occList?.[0];
                 if (!firstOcc)
                     continue;
                 const langName = getLangForFile(firstOcc.absPath);
@@ -654,13 +662,16 @@ export function register(server: ToolServer, ctx: ToolContext) {
             // fileBundles: Map<absPath, { edits: [...], disambiguations: Map, occMeta: [{group, occ}] }>
             const fileBundles = new Map<string, FileBundle>();
             for (const g of groups) {
-                const occList = loadedSymbols.get(g.symbol)!;
+                const occList = loadedSymbols.get(g.symbol);
+                if (occList === undefined)
+                    continue;
                 const selected = occList.filter((o: LoadedOccurrence) => g.indices.includes(o.index));
                 for (const occ of selected) {
-                    if (!fileBundles.has(occ.absPath)) {
-                        fileBundles.set(occ.absPath, { edits: [], disambiguations: new Map(), occMeta: [], relFile: occ.relFile });
+                    let bundle = fileBundles.get(occ.absPath);
+                    if (!bundle) {
+                        bundle = { edits: [], disambiguations: new Map(), occMeta: [], relFile: occ.relFile };
+                        fileBundles.set(occ.absPath, bundle);
                     }
-                    const bundle = fileBundles.get(occ.absPath)!;
                     const editIdx = bundle.edits.length;
                     bundle.edits.push({ mode: 'symbol', symbol: g.symbol, newText: g.body });
                     // Always set a disambiguation anchor so batches with multiple symbols work.
@@ -1037,10 +1048,11 @@ export function register(server: ToolServer, ctx: ToolContext) {
             }
             const fileBundles = new Map<string, ReapplyBundle>();
             for (const t of targets) {
-                if (!fileBundles.has(t.absPath)) {
-                    fileBundles.set(t.absPath, { edits: [], disambiguations: new Map(), occMeta: [] });
+                let bundle = fileBundles.get(t.absPath);
+                if (!bundle) {
+                    bundle = { edits: [], disambiguations: new Map(), occMeta: [] };
+                    fileBundles.set(t.absPath, bundle);
                 }
-                const bundle = fileBundles.get(t.absPath)!;
                 const editIdx = bundle.edits.length;
                 bundle.edits.push({ mode: 'symbol', symbol: t.symbol, newText: cachedPayload.body });
                 bundle.disambiguations.set(editIdx, { nearLine: t.line });

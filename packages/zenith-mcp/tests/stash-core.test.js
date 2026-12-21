@@ -42,7 +42,7 @@ describe('stash core — CRUD operations', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('stashEntry inserts and getStashEntry retrieves', () => {
@@ -177,7 +177,7 @@ describe('stash core — convenience wrappers', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('stashEdits creates edit-type entry with edits and failedIndices', () => {

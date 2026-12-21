@@ -150,7 +150,7 @@ function stashModel({ ignoreType = false, noWriteStash = false } = {}) {
       return 'ok';
     }
     if (name === 'write_file') {
-      let isDir = false; try { isDir = fs.statSync(args.path).isDirectory(); } catch {}
+      let isDir = false; try { isDir = fs.statSync(args.path).isDirectory(); } catch { /* path does not exist yet, so it is not a directory */ }
       if (isDir) {
         if (noWriteStash) return { isError: true, text: 'EISDIR: illegal operation on a directory' };
         const id = nextId++; entries.push({ id, type: 'write', filePath: args.path, content: args.content });
@@ -253,7 +253,7 @@ function bashModel(overrides = {}) {
     if (name !== 'bash') return 'ok';
     let cwd = process.cwd();
     if (args.cwd) {
-      let st = null; try { st = fs.statSync(args.cwd); } catch {}
+      let st = null; try { st = fs.statSync(args.cwd); } catch { /* missing cwd: st stays null and is reported just below */ }
       if (!st) return { isError: true, text: `cwd does not exist: ${args.cwd}` };
       if (!st.isDirectory()) return { isError: true, text: `cwd is not a directory: ${args.cwd}` };
       cwd = fs.realpathSync(args.cwd);

@@ -56,7 +56,7 @@ describe('file_manager mkdir', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('creates a single directory', async () => {
@@ -96,7 +96,7 @@ describe('file_manager delete', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('deletes an existing file', async () => {
@@ -142,7 +142,7 @@ describe('file_manager move', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('moves a file to a new filename under an existing allowed parent', async () => {
@@ -196,7 +196,7 @@ describe('file_manager move', () => {
                 .rejects.toThrow('Path outside allowed directory');
             expect(fs.existsSync(dst)).toBe(false);
         } finally {
-            try { fs.unlinkSync(src); } catch {}
+            try { fs.unlinkSync(src); } catch { /* best-effort cleanup: src is already gone if the move unexpectedly succeeded */ }
         }
     });
 
@@ -268,7 +268,7 @@ describe('file_manager move - validateNewFilePath context', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('mkCtx exposes validateNewFilePath alongside validatePath', () => {
@@ -311,7 +311,7 @@ describe('file_manager info', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('returns metadata for a file', async () => {
@@ -362,7 +362,7 @@ describe('file_manager edge cases', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('throws "Unknown mode." for invalid mode', async () => {
@@ -387,7 +387,7 @@ describe('file_manager registration', () => {
         expect(schema.inputSchema.shape.path).toBeDefined();
         expect(schema.inputSchema.shape.source).toBeDefined();
         expect(schema.inputSchema.shape.destination).toBeDefined();
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('has destructiveHint annotation set to true', async () => {
@@ -398,7 +398,7 @@ describe('file_manager registration', () => {
         expect(calls[0].schema.annotations.destructiveHint).toBe(true);
         expect(calls[0].schema.annotations.readOnlyHint).toBe(false);
         expect(calls[0].schema.annotations.idempotentHint).toBe(false);
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 });
 
@@ -417,7 +417,7 @@ describe('file_manager move - missing argument guards', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('throws "source required for move." when source is omitted', async () => {
@@ -462,7 +462,7 @@ describe('file_manager move - non-existent source', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('throws ENOENT when source file does not exist inside sandbox', async () => {
@@ -497,7 +497,7 @@ describe('file_manager move - parent directory creation uses validateNewFilePath
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('mkdir for destination parent is idempotent when parent already exists', async () => {
@@ -561,7 +561,7 @@ describe('file_manager move - validateNewFilePath context (additional)', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('validateNewFilePath accepts path exactly equal to the base directory', async () => {

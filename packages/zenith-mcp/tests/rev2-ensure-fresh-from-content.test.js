@@ -52,8 +52,8 @@ describe('ensureFreshFromContent — content-addressed freshness', () => {
     });
 
     afterEach(() => {
-        try { closeDb(db); } catch {}
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { closeDb(db); } catch { /* db may be unset if setup failed; a close error must not mask the test result */ }
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     // (a) never-indexed file + content → indexes it.

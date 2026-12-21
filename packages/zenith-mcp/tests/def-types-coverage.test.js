@@ -137,7 +137,7 @@ function outermostNodeTypes(text, start, end) {
                 while (i < end && /\s/.test(text[i])) i++;
                 if (i < end && text[i] === '@') {
                     i++;
-                    while (i < end && /[\w.\-]/.test(text[i])) i++;
+                    while (i < end && /[\w.-]/.test(text[i])) i++;
                 }
             } else {
                 i++;
@@ -171,7 +171,7 @@ function extractDefinitionNodeTypes(scmText) {
         while (after < n && /\s/.test(text[after])) after++;
         if (after < n && text[after] === '@') {
             after++;
-            while (after < n && /[\w.\-]/.test(text[after])) after++;
+            while (after < n && /[\w.-]/.test(text[after])) after++;
         }
         const pattern = text.slice(i, after);
         if (DEF_CAPTURE_RE.test(pattern)) {

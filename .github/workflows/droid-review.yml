@@ -14,10 +14,24 @@ jobs:
       id-token: write
       checks: write
     steps:
+      - name: Select gateway reviewer
+        id: reviewer
+        run: |
+          n=$(( (GITHUB_RUN_NUMBER - 1) % 3 + 1 ))
+          alias="PR-Review-Agent-$n"
+          if [ "$n" -eq 3 ]; then provider=openai; else provider=generic-chat-completion-api; fi
+          echo "Run $GITHUB_RUN_NUMBER: reviewer n=$n alias=$alias provider=$provider"
+          {
+            echo "alias=$alias"
+            echo "provider=$provider"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: Factory-AI/droid-action@main
         with:
           factory_api_key: ${{ secrets.FACTORY_API_KEY }}
+          settings: ${{ format('{{"customModels":[{{"model":"{0}","displayName":"{0}","baseUrl":"https://zenith-mcp.duckdns.org/v1","apiKey":{1},"provider":"{2}"}}]}}', steps.reviewer.outputs.alias, toJSON(secrets.AGENTGATEWAY_API_KEY), steps.reviewer.outputs.provider) }}
+          review_model: custom:${{ steps.reviewer.outputs.alias }}-0
+          automatic_security_review: 'false'
           automatic_review: 'true'

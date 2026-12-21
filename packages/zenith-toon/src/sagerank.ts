@@ -94,9 +94,7 @@ function makeSageResult(
   const selectedSentences = [...selectedIndices]
     .sort((a, b) => a - b)
     .map((i) => {
-      const sentence = sentences[i];
-      if (sentence === undefined) throw new Error(`SageRank: selected index ${i} has no sentence`);
-      return sentence;
+      return sentences[i] ?? "";
     });
 
   const summary = selectedSentences.join(" ");
@@ -104,12 +102,7 @@ function makeSageResult(
   function top(k?: number | null): [number, string, number][] {
     const truncated = k != null ? fullRanking.slice(0, k) : fullRanking;
     return truncated.map((i): [number, string, number] => {
-      const sentence = sentences[i];
-      const score = scores[i];
-      if (sentence === undefined || score === undefined) {
-        throw new Error(`SageRank: ranked index ${i} has no sentence/score`);
-      }
-      return [i, sentence, score];
+      return [i, sentences[i] ?? "", scores[i] ?? NaN];
     });
   }
 
@@ -157,11 +150,8 @@ function findScoreCoreCount(sortedScores: number[], maxK: number): number {
   let bestGap = -Infinity;
   const start = n > 3 ? 1 : 0; // skip the first singleton cliff when we can
   for (let i = start; i < n - 1; i++) {
-    const left = sortedScores[i];
-    const right = sortedScores[i + 1];
-    if (left === undefined || right === undefined) {
-      throw new Error(`findScoreCoreCount: score index ${i} out of range`);
-    }
+    const left = sortedScores[i] ?? NaN;
+    const right = sortedScores[i + 1] ?? NaN;
     const absGap = left - right;
     const relGap = left > 1e-12 ? absGap / left : 0.0;
     const weightedGap = relGap * (absGap / range);
@@ -524,7 +514,7 @@ export class SageRank {
       for (const [aPos, [idxA, wA]] of weighted.entries()) {
         for (let bPos = aPos + 1; bPos < nItems; bPos++) {
           const itemB = weighted[bPos];
-          if (itemB === undefined) throw new Error(`SageRank: posting item ${bPos} out of range`);
+          if (itemB === undefined) continue;
           const [idxB, wB] = itemB;
           // Canonical key ordering so (i,j) and (j,i) merge
           const key = idxA < idxB ? `${idxA},${idxB}` : `${idxB},${idxA}`;
@@ -712,9 +702,8 @@ export class SageRank {
       outTotal[i] = total;
       if (total > 0) {
         const edgesI = outEdges[i];
-        if (edgesI === undefined) throw new Error(`SageRank PageRank: no edge list for node ${i}`);
         for (const [j, w] of neighbours.entries()) {
-          edgesI.push([j, w / total]);
+          edgesI?.push([j, w / total]);
         }
       }
     }
@@ -731,30 +720,22 @@ export class SageRank {
       let dangling = 0.0;
       for (let i = 0; i < n; i++) {
         if (outTotal[i] === 0) {
-          const prI = pr[i];
-          if (prI === undefined) throw new Error(`SageRank PageRank: no rank for node ${i}`);
-          dangling += prI;
+          dangling += pr[i] ?? NaN;
         }
       }
 
       for (let i = 0; i < n; i++) {
-        const pI = p[i];
-        if (pI === undefined) throw new Error(`SageRank PageRank: no personalization for node ${i}`);
+        const pI = p[i] ?? NaN;
         prNew[i] = (1.0 - d) * pI + d * dangling * pI;
       }
 
       // Edge transitions
       for (let i = 0; i < n; i++) {
         const edgesI = outEdges[i];
-        if (edgesI === undefined) throw new Error(`SageRank PageRank: no edge list for node ${i}`);
-        if (edgesI.length > 0) {
-          const prI = pr[i];
-          if (prI === undefined) throw new Error(`SageRank PageRank: no rank for node ${i}`);
-          const mass = d * prI;
+        if (edgesI !== undefined && edgesI.length > 0) {
+          const mass = d * (pr[i] ?? NaN);
           for (const [j, wNorm] of edgesI) {
-            const prNewJ = prNew[j];
-            if (prNewJ === undefined) throw new Error(`SageRank PageRank: edge target ${j} outside 0..${n - 1}`);
-            prNew[j] = prNewJ + mass * wNorm;
+            prNew[j] = (prNew[j] ?? NaN) + mass * wNorm;
           }
         }
       }
@@ -762,10 +743,7 @@ export class SageRank {
       // Convergence (L1)
       let diff = 0.0;
       for (let i = 0; i < n; i++) {
-        const prNewI = prNew[i];
-        const prI = pr[i];
-        if (prNewI === undefined || prI === undefined) throw new Error(`SageRank PageRank: no rank for node ${i}`);
-        diff += Math.abs(prNewI - prI);
+        diff += Math.abs((prNew[i] ?? NaN) - (pr[i] ?? NaN));
       }
       pr = prNew;
       if (diff < this._epsilon) {
@@ -775,9 +753,7 @@ export class SageRank {
 
     const result = new Map<number, number>();
     for (let i = 0; i < n; i++) {
-      const prI = pr[i];
-      if (prI === undefined) throw new Error(`SageRank PageRank: no rank for node ${i}`);
-      result.set(i, prI);
+      result.set(i, pr[i] ?? NaN);
     }
     return [result, iterations];
   }
@@ -826,16 +802,12 @@ export class SageRank {
 
       for (const idx of remaining) {
         const pr = prScores.get(idx) ?? 0.0;
-        const totalW = sentTotals[idx];
-        const weightsIdx = sentWeights[idx];
-        if (totalW === undefined || weightsIdx === undefined) {
-          throw new Error(`SageRank coverage: no term weights for unit ${idx}`);
-        }
+        const totalW = sentTotals[idx] ?? NaN;
 
         let coverage: number;
         if (totalW > 0.0) {
           let novelW = 0.0;
-          for (const [t, w] of weightsIdx.entries()) {
+          for (const [t, w] of sentWeights[idx]?.entries() ?? []) {
             if (!covered.has(t)) {
               novelW += w;
             }
@@ -857,9 +829,7 @@ export class SageRank {
 
       selected.push(bestIdx);
       remaining.delete(bestIdx);
-      const bestWeights = sentWeights[bestIdx];
-      if (bestWeights === undefined) throw new Error(`SageRank coverage: no term weights for unit ${bestIdx}`);
-      for (const t of bestWeights.keys()) {
+      for (const t of sentWeights[bestIdx]?.keys() ?? []) {
         covered.add(t);
       }
     }
@@ -1011,9 +981,7 @@ export class SageRank {
     // 8. Personalization vector
     const personalization = new Map<number, number>();
     for (let i = 0; i < n; i++) {
-      const posI = position[i];
-      if (posI === undefined) throw new Error(`SageRank: no position prior for unit ${i}`);
-      let pVal = posI;
+      let pVal = position[i] ?? NaN;
       if (queryScores !== null && queryScores.size > 0) {
         pVal *= (queryScores.get(i) ?? 0.0) + 0.01;
       }
@@ -1123,14 +1091,12 @@ export class SageRank {
 
       // Forward edge (caller → callee)
       const fwdNeighbors = merged.get(edge.from);
-      if (fwdNeighbors === undefined) throw new Error(`SageRank: AST edge source ${edge.from} is not a node`);
-      fwdNeighbors.set(edge.to, (fwdNeighbors.get(edge.to) ?? 0) + w * 0.5);
+      if (fwdNeighbors !== undefined) fwdNeighbors.set(edge.to, (fwdNeighbors.get(edge.to) ?? 0) + w * 0.5);
 
       // Backward edge (callee → caller) with reduced weight
       // Callees pointing back to callers helps find "hub" functions
       const bwdNeighbors = merged.get(edge.to);
-      if (bwdNeighbors === undefined) throw new Error(`SageRank: AST edge target ${edge.to} is not a node`);
-      bwdNeighbors.set(edge.from, (bwdNeighbors.get(edge.from) ?? 0) + w * 2.0);
+      if (bwdNeighbors !== undefined) bwdNeighbors.set(edge.from, (bwdNeighbors.get(edge.from) ?? 0) + w * 2.0);
     }
 
     return merged;
@@ -1230,9 +1196,7 @@ export class SageRank {
     // 9. Personalization vector
     const personalization = new Map<number, number>();
     for (let i = 0; i < n; i++) {
-      const posI = position[i];
-      if (posI === undefined) throw new Error(`SageRank: no position prior for unit ${i}`);
-      let pVal = posI;
+      let pVal = position[i] ?? NaN;
       if (queryScores !== null && queryScores.size > 0) {
         pVal *= (queryScores.get(i) ?? 0.0) + 0.01;
       }

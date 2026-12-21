@@ -232,8 +232,7 @@ export class BM25Index {
             if (weight === undefined || posting === undefined) continue;
             const w = weight * qtf;
             for (const [docId, tf] of posting) {
-                const dl = this._docLengths.get(docId);
-                if (dl === undefined) continue;
+                const dl = this._docLengths.get(docId) ?? NaN;
                 const K = k1 * (1 - b + b * (dl / avgdl));
                 const tfComponent = 1 / (1 + Math.exp(-k1 * (tf - K / 2) / K));
                 scores.set(docId, (scores.get(docId) || 0) + w * tfComponent);

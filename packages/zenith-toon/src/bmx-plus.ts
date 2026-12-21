@@ -358,8 +358,7 @@ class BMXPlusIndex {
 
       for (const [cid, tf] of posting.entries()) {
         // BM25 TF saturation — proven, well-calibrated
-        const dl = docLengths.get(cid);
-        if (dl === undefined) throw new Error(`BMX+: posting references document "${cid}" with no recorded length`);
+        const dl = docLengths.get(cid) ?? NaN;
         const tfSat = (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * dl / avgdl));
 
         const termScore = eidf * tfSat * qTf;

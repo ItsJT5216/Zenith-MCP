@@ -98,8 +98,7 @@ function findMatch(content: string, oldText: string, nearLine: number | undefine
         let isMatch = true;
         for (let j = 0; j < strippedOld.length; j++) {
             const contentLine = contentLines[i + j];
-            if (contentLine === undefined) throw new Error(`findMatch: line index ${i + j} is out of range.`);
-            if (contentLine.trim() !== strippedOld[j]) { // nosemgrep
+            if (contentLine === undefined || contentLine.trim() !== strippedOld[j]) { // nosemgrep
                 isMatch = false;
                 break;
             }
@@ -182,9 +181,7 @@ function findOriginalEnd(content: string, startIdx: number, numLines: number): n
 function generateDiagnostic(content: string, oldText: string, editIndex: number, isBatch: boolean | undefined): string {
     const tag = isBatch ? `Edit #${editIndex + 1}: ` : '';
     const oldLines = normalizeLineEndings(oldText).split('\n');
-    const rawFirstOldLine = oldLines[0];
-    if (rawFirstOldLine === undefined) throw new Error('generateDiagnostic: split() returned no lines.');
-    const firstOldLine = rawFirstOldLine.trim();
+    const firstOldLine = (oldLines[0] ?? '').trim();
     const lines = content.split('\n');
 
     for (const [i, line] of lines.entries()) {
@@ -271,13 +268,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             // to filter false-positive candidates.
             const startInputLines = normalizeLineEndings(edit.block_start).split('\n');
             const endInputLines = normalizeLineEndings(edit.block_end).split('\n');
-            const firstStartLine = startInputLines[0];
-            const lastEndLine = endInputLines[endInputLines.length - 1];
-            if (firstStartLine === undefined || lastEndLine === undefined) {
-                throw new Error('applyEditList: split() returned no lines for block anchors.');
-            }
-            const anchorStart = firstStartLine.trim();
-            const anchorEnd = lastEndLine.trim();
+            const anchorStart = (startInputLines[0] ?? '').trim();
+            const anchorEnd = (endInputLines[endInputLines.length - 1] ?? '').trim();
 
             // Collect intermediate lines for verification (all lines between
             // the first line of block_start and the last line of block_end).
@@ -346,7 +338,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             }
 
             if (chosen === undefined) {
-                throw new Error('applyEditList: no block candidate chosen from a non-empty candidate list.');
+                errors.push({ i, msg: `${tag}block_start not found in file.` });
+                continue;
             }
 
             const normalizedNew = normalizeLineEndings(edit.replacement_block);
@@ -388,7 +381,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             // project) — that's the same user-facing surface as the
             // prior "symbol queries not available" branch.
             if (edit.symbol === undefined) {
-                throw new Error(`${tag}symbol mode requires symbol.`);
+                errors.push({ i, msg: `${tag}symbol mode requires symbol.` });
+                continue;
             }
             const symbolMatches = await loadSymbolInFile(filePath, edit.symbol, findSymbolOpts);
             if (symbolMatches === null) {
@@ -425,7 +419,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             const lines = workingContent.split('\n');
             const originalText = lines.slice(startLine - 1, endLine).join('\n');
             if (edit.newText === undefined) {
-                throw new Error(`${tag}symbol mode requires newText.`);
+                errors.push({ i, msg: `${tag}symbol mode requires newText.` });
+                continue;
             }
             const normalizedNew = normalizeLineEndings(edit.newText);
             const symAddedLines = normalizedNew.split('\n');
@@ -448,7 +443,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
             const nearLine = dis?.nearLine ?? edit.nearLine;
             const oldContent = edit.oldContent;
             if (oldContent === undefined) {
-                throw new Error(`${tag}content mode requires oldContent.`);
+                errors.push({ i, msg: `${tag}content mode requires oldContent.` });
+                continue;
             }
             const match = findMatch(workingContent, oldContent, nearLine);
             if (!match) {
@@ -456,7 +452,8 @@ async function applyEditList(content: string, edits: Edit[], { filePath, isBatch
                 continue;
             }
             if (edit.newContent === undefined) {
-                throw new Error(`${tag}content mode requires newContent.`);
+                errors.push({ i, msg: `${tag}content mode requires newContent.` });
+                continue;
             }
             const normalizedNew = normalizeLineEndings(edit.newContent);
             // Finding N1: content-mode mutates `workingContent` via string

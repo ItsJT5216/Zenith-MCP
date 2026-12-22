@@ -38,7 +38,7 @@ describe('ProjectContext — registry-first resolution', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('unregistered git repo under tmp stays global (junk-filtered — tmp never promotes)', () => {
@@ -117,7 +117,7 @@ describe('ProjectContext — getStashDb', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('returns a project-scoped DB for registered project path', async () => {
@@ -158,7 +158,7 @@ describe('ProjectContext — initProject', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('registers a project root and binds to it', async () => {
@@ -198,7 +198,7 @@ describe('ProjectContext — refresh', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('reset resolves state so next getRoot re-resolves', async () => {

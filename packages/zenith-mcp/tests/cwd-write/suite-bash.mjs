@@ -140,7 +140,7 @@ export async function runBashSuite(server, F, rec, cov, ctx) {
   await invoke({ proj: 'B', kind: 'immediate', index: 101, phase: 'B#overlap', dir: F.B, realDir: F.real.B, expectedActiveRoot: expectedBoundary(F.B), launcherCwd: process.cwd() }, 'pwd', { mode: 'overlap-later', labels: ['overlap'] });
   await longPromise;
   let captured = null;
-  try { captured = fs.readFileSync(path.join(F.A, 'long-cwd.txt'), 'utf8').trim(); } catch {}
+  try { captured = fs.readFileSync(path.join(F.A, 'long-cwd.txt'), 'utf8').trim(); } catch { /* file never written: captured stays null and the record shows it */ }
   rec.record({
     tool: T, mode: 'immutable-cwd-verify', transport, serverInstance: inst, phase: 'A#long-verify', transitionKind: 'stable',
     launcherCwd: process.cwd(), serverProcCwd: server.serverProcCwd(), evidenceTopology: server.kind === 'http' ? 'local-ancestry' : 'stdio-parent',

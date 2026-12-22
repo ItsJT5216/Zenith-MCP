@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import path from 'path';
 import os from 'os';
 
@@ -19,7 +19,6 @@ const TOOL_REGISTERS = [
 
 const CONFIG_INDEX = '../dist/config/index.js';
 const ADAPTERS_INDEX = '../dist/adapters/index.js';
-const RETRIEVAL_INDEX = '../dist/retrieval/index.js';
 const PROJECT_CONTEXT = '../dist/core/project-context.js';
 const SERVER_MOD = '../dist/core/server.js';
 
@@ -36,17 +35,6 @@ function makeMockCtx(overrides = {}) {
 
 function makeMockToolServer() {
     return { registerTool: vi.fn() };
-}
-
-function makeMockServer() {
-    return {
-        server: {
-            setNotificationHandler: vi.fn(),
-            listRoots: vi.fn(),
-            getClientCapabilities: vi.fn(),
-            oninitialized: null,
-        },
-    };
 }
 
 function mockAllDeps(customMocks = {}) {
@@ -242,7 +230,7 @@ describe('validateDirectories', () => {
         try {
             const fs = require('fs');
             if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
-        } catch {}
+        } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('passes for valid directories', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -43,7 +43,7 @@ describe('directory tool — list mode', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('lists files in a flat directory', async () => {
@@ -153,7 +153,7 @@ describe('directory tool — tree mode', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('renders files and directories with indentation', async () => {
@@ -164,7 +164,7 @@ describe('directory tool — tree mode', () => {
         expect(text).toContain('src/');
         expect(text).toContain('app.js');
         const appLine = text.split('\n').find(l => l.includes('app.js'));
-        expect(appLine).toMatch(/^  /);
+        expect(appLine).toMatch(/^ {2}/);
     });
 
     it('excludes node_modules by default', async () => {

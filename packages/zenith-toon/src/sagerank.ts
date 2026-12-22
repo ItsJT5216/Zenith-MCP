@@ -84,22 +84,26 @@ function makeSageResult(
 ): SageResult {
   const fullRanking =
     rankedIndices ??
-    [...Array(scores.length).keys()].sort((a, b) => scores[b]! - scores[a]!);
+    scores
+      .map((score, i): [number, number] => [score, i])
+      .sort((a, b) => b[0] - a[0])
+      .map(([, i]) => i);
   const core = coreIndices ?? selectedIndices;
   const coverage = coverageOrder ?? fullRanking;
 
-  const summary = [...selectedIndices]
-    .sort((a, b) => a - b)
-    .map((i) => sentences[i]!)
-    .join(" ");
-
   const selectedSentences = [...selectedIndices]
     .sort((a, b) => a - b)
-    .map((i) => sentences[i]!);
+    .map((i) => {
+      return sentences[i] ?? "";
+    });
+
+  const summary = selectedSentences.join(" ");
 
   function top(k?: number | null): [number, string, number][] {
     const truncated = k != null ? fullRanking.slice(0, k) : fullRanking;
-    return truncated.map((i) => [i, sentences[i]!, scores[i]!]);
+    return truncated.map((i): [number, string, number] => {
+      return [i, sentences[i] ?? "", scores[i] ?? NaN];
+    });
   }
 
   return {
@@ -146,8 +150,8 @@ function findScoreCoreCount(sortedScores: number[], maxK: number): number {
   let bestGap = -Infinity;
   const start = n > 3 ? 1 : 0; // skip the first singleton cliff when we can
   for (let i = start; i < n - 1; i++) {
-    const left = sortedScores[i]!;
-    const right = sortedScores[i + 1]!;
+    const left = sortedScores[i] ?? NaN;
+    const right = sortedScores[i + 1] ?? NaN;
     const absGap = left - right;
     const relGap = left > 1e-12 ? absGap / left : 0.0;
     const weightedGap = relGap * (absGap / range);
@@ -269,15 +273,14 @@ export class SageRank {
     if (facts === undefined || facts.edges.length === 0) return [];
 
     const startLineToIndex = new Map<number, number>();
-    for (let i = 0; i < blocks.length; i++) {
-      startLineToIndex.set(blocks[i]!.startLine, i);
+    for (const [i, block] of blocks.entries()) {
+      startLineToIndex.set(block.startLine, i);
     }
     const resolve = (line: number): number | undefined => {
       const exact = startLineToIndex.get(line);
       if (exact !== undefined) return exact;
       let best: { index: number; span: number } | undefined;
-      for (let i = 0; i < blocks.length; i++) {
-        const b = blocks[i]!;
+      for (const [i, b] of blocks.entries()) {
         if (line >= b.startLine && line <= b.endLine) {
           const span = b.endLine - b.startLine;
           if (best === undefined || span < best.span) best = { index: i, span };
@@ -321,8 +324,7 @@ export class SageRank {
     const docLengths = new Map<number, number>();
     let totalLength = 0;
 
-    for (let idx = 0; idx < sentTokens.length; idx++) {
-      const tokens = sentTokens[idx]!;
+    for (const [idx, tokens] of sentTokens.entries()) {
       const dl = tokens.length;
       docLengths.set(idx, dl);
       totalLength += dl;
@@ -334,8 +336,12 @@ export class SageRank {
       }
 
       for (const [term, count] of tf.entries()) {
-        if (!postingLists.has(term)) postingLists.set(term, new Map<number, number>());
-        postingLists.get(term)!.set(idx, count);
+        let posting = postingLists.get(term);
+        if (posting === undefined) {
+          posting = new Map<number, number>();
+          postingLists.set(term, posting);
+        }
+        posting.set(idx, count);
         docFreqs.set(term, (docFreqs.get(term) ?? 0) + 1);
       }
     }
@@ -505,10 +511,11 @@ export class SageRank {
       });
 
       const nItems = weighted.length;
-      for (let aPos = 0; aPos < nItems; aPos++) {
-        const [idxA, wA] = weighted[aPos]!;
+      for (const [aPos, [idxA, wA]] of weighted.entries()) {
         for (let bPos = aPos + 1; bPos < nItems; bPos++) {
-          const [idxB, wB] = weighted[bPos]!;
+          const itemB = weighted[bPos];
+          if (itemB === undefined) continue;
+          const [idxB, wB] = itemB;
           // Canonical key ordering so (i,j) and (j,i) merge
           const key = idxA < idxB ? `${idxA},${idxB}` : `${idxB},${idxA}`;
           raw.set(key, (raw.get(key) ?? 0.0) + wA * wB);
@@ -545,10 +552,18 @@ export class SageRank {
             const i = parseInt(key.slice(0, comma), 10);
             const j = parseInt(key.slice(comma + 1), 10);
 
-            if (!adjacency.has(i)) adjacency.set(i, new Map<number, number>());
-            if (!adjacency.has(j)) adjacency.set(j, new Map<number, number>());
-            adjacency.get(i)!.set(j, sim);
-            adjacency.get(j)!.set(i, sim);
+            let rowI = adjacency.get(i);
+            if (rowI === undefined) {
+              rowI = new Map<number, number>();
+              adjacency.set(i, rowI);
+            }
+            let rowJ = adjacency.get(j);
+            if (rowJ === undefined) {
+              rowJ = new Map<number, number>();
+              adjacency.set(j, rowJ);
+            }
+            rowI.set(j, sim);
+            rowJ.set(i, sim);
             edgeCount++;
           }
         }
@@ -686,8 +701,9 @@ export class SageRank {
       }
       outTotal[i] = total;
       if (total > 0) {
+        const edgesI = outEdges[i];
         for (const [j, w] of neighbours.entries()) {
-          outEdges[i]!.push([j, w / total]);
+          edgesI?.push([j, w / total]);
         }
       }
     }
@@ -704,20 +720,22 @@ export class SageRank {
       let dangling = 0.0;
       for (let i = 0; i < n; i++) {
         if (outTotal[i] === 0) {
-          dangling += pr[i]!;
+          dangling += pr[i] ?? NaN;
         }
       }
 
       for (let i = 0; i < n; i++) {
-        prNew[i] = (1.0 - d) * p[i]! + d * dangling * p[i]!;
+        const pI = p[i] ?? NaN;
+        prNew[i] = (1.0 - d) * pI + d * dangling * pI;
       }
 
       // Edge transitions
       for (let i = 0; i < n; i++) {
-        if (outEdges[i]!.length > 0) {
-          const mass = d * pr[i]!;
-          for (const [j, wNorm] of outEdges[i]!) {
-            prNew[j] = prNew[j]! + mass * wNorm;
+        const edgesI = outEdges[i];
+        if (edgesI !== undefined && edgesI.length > 0) {
+          const mass = d * (pr[i] ?? NaN);
+          for (const [j, wNorm] of edgesI) {
+            prNew[j] = (prNew[j] ?? NaN) + mass * wNorm;
           }
         }
       }
@@ -725,7 +743,7 @@ export class SageRank {
       // Convergence (L1)
       let diff = 0.0;
       for (let i = 0; i < n; i++) {
-        diff += Math.abs(prNew[i]! - pr[i]!);
+        diff += Math.abs((prNew[i] ?? NaN) - (pr[i] ?? NaN));
       }
       pr = prNew;
       if (diff < this._epsilon) {
@@ -735,7 +753,7 @@ export class SageRank {
 
     const result = new Map<number, number>();
     for (let i = 0; i < n; i++) {
-      result.set(i, pr[i]!);
+      result.set(i, pr[i] ?? NaN);
     }
     return [result, iterations];
   }
@@ -784,12 +802,12 @@ export class SageRank {
 
       for (const idx of remaining) {
         const pr = prScores.get(idx) ?? 0.0;
-        const totalW = sentTotals[idx]!;
+        const totalW = sentTotals[idx] ?? NaN;
 
         let coverage: number;
         if (totalW > 0.0) {
           let novelW = 0.0;
-          for (const [t, w] of sentWeights[idx]!.entries()) {
+          for (const [t, w] of sentWeights[idx]?.entries() ?? []) {
             if (!covered.has(t)) {
               novelW += w;
             }
@@ -811,7 +829,7 @@ export class SageRank {
 
       selected.push(bestIdx);
       remaining.delete(bestIdx);
-      for (const t of sentWeights[bestIdx]!.keys()) {
+      for (const t of sentWeights[bestIdx]?.keys() ?? []) {
         covered.add(t);
       }
     }
@@ -963,7 +981,7 @@ export class SageRank {
     // 8. Personalization vector
     const personalization = new Map<number, number>();
     for (let i = 0; i < n; i++) {
-      let pVal = position[i]!;
+      let pVal = position[i] ?? NaN;
       if (queryScores !== null && queryScores.size > 0) {
         pVal *= (queryScores.get(i) ?? 0.0) + 0.01;
       }
@@ -1004,8 +1022,9 @@ export class SageRank {
     // 12. Keywords
     const keywords = SageRank._getKeywords(eidf, docFreqs, 10);
 
+    const leadPos = position[0];
     const leadBias =
-      this._usePositionPrior && n > 0 ? position[0]! - 1.0 : 0.0;
+      this._usePositionPrior && leadPos !== undefined ? leadPos - 1.0 : 0.0;
 
     const stats: Record<string, number | boolean | string> = {
       sentences: n,
@@ -1071,13 +1090,13 @@ export class SageRank {
       const w = edge.weight * astWeight;
 
       // Forward edge (caller → callee)
-      const fwdNeighbors = merged.get(edge.from)!;
-      fwdNeighbors.set(edge.to, (fwdNeighbors.get(edge.to) ?? 0) + w * 0.5);
+      const fwdNeighbors = merged.get(edge.from);
+      if (fwdNeighbors !== undefined) fwdNeighbors.set(edge.to, (fwdNeighbors.get(edge.to) ?? 0) + w * 0.5);
 
       // Backward edge (callee → caller) with reduced weight
       // Callees pointing back to callers helps find "hub" functions
-      const bwdNeighbors = merged.get(edge.to)!;
-      bwdNeighbors.set(edge.from, (bwdNeighbors.get(edge.from) ?? 0) + w * 2.0);
+      const bwdNeighbors = merged.get(edge.to);
+      if (bwdNeighbors !== undefined) bwdNeighbors.set(edge.from, (bwdNeighbors.get(edge.from) ?? 0) + w * 2.0);
     }
 
     return merged;
@@ -1177,7 +1196,7 @@ export class SageRank {
     // 9. Personalization vector
     const personalization = new Map<number, number>();
     for (let i = 0; i < n; i++) {
-      let pVal = position[i]!;
+      let pVal = position[i] ?? NaN;
       if (queryScores !== null && queryScores.size > 0) {
         pVal *= (queryScores.get(i) ?? 0.0) + 0.01;
       }
@@ -1216,8 +1235,9 @@ export class SageRank {
     // 13. Keywords
     const keywords = SageRank._getKeywords(eidf, docFreqs, 10);
 
+    const leadPos = position[0];
     const leadBias =
-      this._usePositionPrior && n > 0 ? position[0]! - 1.0 : 0.0;
+      this._usePositionPrior && leadPos !== undefined ? leadPos - 1.0 : 0.0;
 
     const stats: Record<string, number | boolean | string> = {
       sentences: n,

@@ -15,14 +15,9 @@ import {
   rawToConfig,
 } from "./dist/config/schema.js";
 import {
-  configExists,
   loadConfig,
-  saveConfig,
   mergeToolsIntoConfig,
 } from "./dist/config/loader.js";
-import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { homedir } from "node:os";
 
 let passed = 0;
 let failed = 0;
@@ -200,10 +195,6 @@ assertEq(fullConfigBack.auto_write.backup_mode, "file", "backup_mode survives fu
 // ─── Test 6: Loader (configExists, loadConfig, saveConfig) ──────────────────
 
 console.log("\n=== Test 6: Loader ===");
-
-// Use a temp directory to avoid touching real ~/.zenith-mcp/
-const testDir = join(homedir(), ".zenith-mcp-test-" + Date.now());
-const testConfigPath = join(testDir, "config");
 
 // Monkey-patch CONFIG_PATH for testing... we can't easily, so test with real path indirectly
 // Instead, test that loadConfig doesn't throw with no config file

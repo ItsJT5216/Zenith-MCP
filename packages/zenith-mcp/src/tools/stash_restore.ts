@@ -138,20 +138,20 @@ export function register(server: ToolServer, ctx: ToolContext) {
             const entry = getStashEntry(ctx, args.stashId, routedFile);
             if (!entry)
                 throw new Error(`Stash #${args.stashId} not found or expired.`);
-            if (!entry.filePath && entry.type === 'edit') {
-                throw new Error(`Stash #${args.stashId} has no file path.`);
-            }
             if (!entry.filePath && entry.type === 'write' && !args.newPath) {
                 throw new Error(`Stash #${args.stashId} has no file path. Provide newPath.`);
             }
             // --- Edit apply ---
             if (entry.type === 'edit') {
+                if (!entry.filePath) {
+                    throw new Error(`Stash #${args.stashId} has no file path.`);
+                }
                 if (!args.dryRun) {
-                    const canRetry = consumeAttempt(ctx, args.stashId, entry.filePath!);
+                    const canRetry = consumeAttempt(ctx, args.stashId, entry.filePath);
                     if (!canRetry)
                         throw new Error(`Stash #${args.stashId}: max retries (2) exceeded. Stash removed.`);
                 }
-                const validPath = await ctx.validatePath(entry.filePath!);
+                const validPath = await ctx.validatePath(entry.filePath);
                 const originalContent = normalizeLineEndings(await fs.readFile(validPath, 'utf-8'));
                 const edits = entry.payload.edits;
                 const corrections = args.corrections || [];

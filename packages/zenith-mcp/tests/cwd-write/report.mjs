@@ -72,7 +72,7 @@ export class Recorder {
     return rec;
   }
 
-  close() { try { fs.closeSync(this.fd); } catch {} }
+  close() { try { fs.closeSync(this.fd); } catch { /* fd may already be closed */ } }
 }
 
 function truncate(s, n) { return s.length > n ? s.slice(0, n) + `…[${s.length - n} more]` : s; }

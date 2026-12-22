@@ -33,11 +33,14 @@ export function convertToWindowsPath(p: string): string {
  * @param p The path to normalize
  * @returns Normalized path
  */
-export function normalizePath(p: any): any {
+export function normalizePath(p: string): string;
+export function normalizePath<T>(p: T): T;
+export function normalizePath(input: unknown): unknown {
     // Handle non-string values
-    if (p === null) return null;
-    if (p === undefined) return undefined;
-    if (typeof p !== 'string') return p;
+    if (input === null) return null;
+    if (input === undefined) return undefined;
+    if (typeof input !== 'string') return input;
+    let p = input;
 
     // Check for null bytes before any processing
     if (p.includes('\x00')) {

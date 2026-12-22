@@ -52,7 +52,7 @@ class WarpAdapter extends MCPConfigAdapter {
 
     if (this._isDirMode()) {
       if (!existsSync(p)) return {};
-      const result: Record<string, Record<string, any>> = {};
+      const result: Record<string, Record<string, unknown>> = {};
       try {
         const files = readdirSync(p).filter(f => f.endsWith(".json")).sort();
         for (const file of files) {
@@ -79,8 +79,8 @@ class WarpAdapter extends MCPConfigAdapter {
     return JSON.parse(readFileSync(p, "utf-8"));
   }
 
-  writeConfig(data: Record<string, any>) {
-    const p = this.configPath()!;
+  writeConfig(data: Record<string, unknown>) {
+    const p = this.configPath();
 
     if (this._isDirMode()) {
       mkdirSync(p, { recursive: true });
@@ -96,9 +96,9 @@ class WarpAdapter extends MCPConfigAdapter {
     }
   }
 
-  registerServer(name: string, config: Record<string, any>) {
+  registerServer(name: string, config: Record<string, unknown>) {
     if (this._isDirMode()) {
-      const p = this.configPath()!;
+      const p = this.configPath();
       mkdirSync(p, { recursive: true });
       const dest = join(p, `${name}.json`);
       this.backup(dest);

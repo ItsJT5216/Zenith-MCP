@@ -51,7 +51,7 @@ export class StdioServer {
     for (;;) {
       if (this.child.exitCode !== null) throw new Error('stdio server exited at boot:\n' + this.stderr);
       try { await this.rpc('tools/list', {}, 3000); return; }
-      catch (e) { if (Date.now() > deadline) throw new Error('stdio boot timeout: ' + e.message + '\n' + this.stderr); await sleep(120); }
+      catch (e) { if (Date.now() > deadline) throw new Error('stdio boot timeout: ' + e.message + '\n' + this.stderr, { cause: e }); await sleep(120); }
     }
   }
   rpc(method, params, timeoutMs = 20000) {
@@ -114,7 +114,7 @@ export class HttpServer {
     const deadline = Date.now() + 15000;
     for (;;) {
       if (this.child.exitCode !== null) throw new Error('http server exited at boot:\n' + this.stderr);
-      try { const r = await fetch(this.base + '/health'); if (r.ok) return; } catch {}
+      try { const r = await fetch(this.base + '/health'); if (r.ok) return; } catch { /* server not accepting connections yet; retry until the deadline */ }
       if (Date.now() > deadline) throw new Error('http health timeout:\n' + this.stderr);
       await sleep(100);
     }

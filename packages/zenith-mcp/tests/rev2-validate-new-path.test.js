@@ -50,7 +50,7 @@ describe('createFilesystemContext — validateNewFilePath enforces the allowlist
     });
 
     afterEach(() => {
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('ACCEPTS a new-file path inside an allowed directory', async () => {
@@ -93,7 +93,7 @@ describe('createFilesystemContext — validateNewFilePath enforces the allowlist
             await expect(fsc.validateNewFilePath(path.join(sibling, 'evil.txt')))
                 .rejects.toThrow('Access denied');
         } finally {
-            try { fs.rmSync(sibling, { recursive: true, force: true }); } catch {}
+            try { fs.rmSync(sibling, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
         }
     });
 
@@ -109,7 +109,7 @@ describe('createFilesystemContext — validateNewFilePath enforces the allowlist
             await expect(fsc.validateNewFilePath(path.join(prefixSibling, 'x.txt')))
                 .rejects.toThrow('Access denied');
         } finally {
-            try { fs.rmSync(prefixSibling, { recursive: true, force: true }); } catch {}
+            try { fs.rmSync(prefixSibling, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
         }
     });
 

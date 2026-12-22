@@ -26,7 +26,7 @@ import path from 'node:path';
 
 // dist modules are imported dynamically from the selected repo root so the
 // SAME seam runs against baseline and patched builds.
-export async function createSeamObserver(repoRoot, home) {
+export async function createSeamObserver(repoRoot) {
   const dist = (p) => path.join(repoRoot, 'packages/zenith-mcp/dist', p);
   // Fresh module graph per observer so ProjectContext singleton state is clean.
   const lib = await import(dist('core/lib.js'));

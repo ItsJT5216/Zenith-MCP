@@ -21,7 +21,7 @@ class CodexDesktopAdapter extends MCPConfigAdapter {
   }
 
   writeConfig(data: Record<string, unknown>) {
-    const p = this.configPath()!;
+    const p = this.configPath();
     mkdirSync(dirname(p), { recursive: true });
     this.backup(p);
     writeToml(p, data);

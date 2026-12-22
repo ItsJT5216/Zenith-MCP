@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -66,7 +66,7 @@ describe('search_file tool handler — grep mode', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('returns matches with line numbers and asterisk marker', async () => {
@@ -163,7 +163,7 @@ describe('search_file tool handler — symbol mode', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('throws "Unsupported file type." for unsupported extensions', async () => {

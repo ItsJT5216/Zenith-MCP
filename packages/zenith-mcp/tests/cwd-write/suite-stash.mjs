@@ -125,7 +125,7 @@ export async function runStashSuite(server, F, rec, cov, ctx) {
   cov.planned(T, transport, 1);
   await invoke(A, { mode: 'apply', stashId: applyId }, {
     expectedProject: 'A', expectedTarget: editFile, labels: ['apply', 'real-retry'],
-    verify: (r) => {
+    verify: () => {
       const onDisk = (() => { try { return fs.readFileSync(editFile, 'utf8'); } catch { return null; } })();
       const ok = onDisk !== null && onDisk.includes('APPLIED-LINE') && !onDisk.includes(pendMarker);
       return { ok, reason: ok ? 'apply retried the edit and wrote the fixture' : `apply did not write: ${String(onDisk).slice(0, 80)}` };
@@ -206,7 +206,7 @@ export async function runStashSuite(server, F, rec, cov, ctx) {
     cov.planned(T, transport, 1);
     await invoke(A, { mode: 'apply', stashId: writeId, newPath: goodTarget }, {
       expectedProject: 'A', expectedTarget: goodTarget, labels: ['apply', 'write-type', 'newPath-redirect'],
-      verify: (r) => {
+      verify: () => {
         const onDisk = (() => { try { return fs.readFileSync(goodTarget, 'utf8'); } catch { return null; } })();
         return { ok: onDisk === 'write-stash-content\n', reason: onDisk === 'write-stash-content\n' ? 'write stash applied to newPath with exact content' : `write apply mismatch: ${String(onDisk)}` };
       } });

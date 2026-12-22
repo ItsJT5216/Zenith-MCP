@@ -51,7 +51,7 @@ export async function runWriteFileSuite(server, F, rec, cov, ctx) {
     else if (expectedAbs) {
       // verify exact bytes on disk
       let onDisk = null;
-      try { onDisk = fs.readFileSync(expectedAbs, 'utf8'); } catch {}
+      try { onDisk = fs.readFileSync(expectedAbs, 'utf8'); } catch { /* missing or unreadable file: onDisk stays null and fails the content check */ }
       if (onDisk !== null && onDisk === opts.expectedContent) {
         // cross-project contamination check
         const crossMut = effects.some(e => e.project !== opts.expectedProject);

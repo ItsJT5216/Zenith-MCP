@@ -105,11 +105,9 @@ describe('Vue query compilation (standalone grammar queries)', () => {
 // ---------------------------------------------------------------------------
 
 describe('.grammar-pins.json schema (vue + sql entries)', () => {
-    let pins;
-
     it('.grammar-pins.json is valid JSON and can be parsed', async () => {
         const raw = await fs.readFile(PINS_PATH, 'utf8');
-        expect(() => { pins = JSON.parse(raw); }).not.toThrow();
+        expect(() => JSON.parse(raw)).not.toThrow();
     });
 
     it('.grammar-pins.json has version: 1', async () => {

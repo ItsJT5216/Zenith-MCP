@@ -17,8 +17,6 @@ export function weightedRrf(
   const convRanks = new Map<string, number>();
   for (let i = 0; i < convRanked.length; i++) convRanks.set(convRanked[i].toolKey, i + 1);
 
-  const allKeys = new Set([...envRanks.keys(), ...convRanks.keys()]);
-
   const envMax = envRanked.length + 1;
   const convMax = convRanked.length + 1;
 
@@ -27,13 +25,15 @@ export function weightedRrf(
   for (const t of convRanked) toolMap.set(t.toolKey, t.toolMapping);
 
   const fused: ScoredTool[] = [];
-  for (const key of allKeys) {
+  // toolMap holds exactly the keys of envRanks then convRanks, in the same
+  // first-insertion order, so iterating it visits every ranked key once.
+  for (const [key, toolMapping] of toolMap) {
     const envR = envRanks.get(key) ?? envMax;
     const convR = convRanks.get(key) ?? convMax;
     const score = alpha / (RRF_K + envR) + (1 - alpha) / (RRF_K + convR);
     fused.push({
       toolKey: key,
-      toolMapping: toolMap.get(key)!,
+      toolMapping,
       score,
       tier: "full",
     });

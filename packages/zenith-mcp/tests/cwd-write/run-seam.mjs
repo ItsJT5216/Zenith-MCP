@@ -43,7 +43,7 @@ const F = buildFixtures(FIX);
 const rec = new Recorder(OUT_DIR, LABEL);
 const cov = new Coverage();
 
-const seam = await createSeamObserver(REPO, HOME);
+const seam = await createSeamObserver(REPO);
 // Register the real handlers for the black-box-invisible owned tools + bash (as a
 // black-box cross-check) so we observe the dispatch root for each.
 for (const tf of ['write_file.js', 'edit_file.js', 'filesystem.js', 'refactor_batch.js', 'stash_restore.js', 'bash.js']) {
@@ -88,7 +88,7 @@ for (let i = 0; i < plan.length; i++) {
   try {
     rE = await H('edit_file')({ path: eFile, edits: [{ mode: 'content', oldContent: 'gamma three', newContent: `g-${step.proj}-${i}` }] });
     // confirm the real effect before the revert hides it (a no-op is not ok)
-    try { editedE = fs.readFileSync(eFile, 'utf8').includes(`g-${step.proj}-${i}`); } catch {}
+    try { editedE = fs.readFileSync(eFile, 'utf8').includes(`g-${step.proj}-${i}`); } catch { /* unreadable file: editedE stays false, i.e. the edit is not confirmed */ }
     await H('edit_file')({ path: eFile, edits: [{ mode: 'content', oldContent: `g-${step.proj}-${i}`, newContent: 'gamma three' }] });
   } catch (e) { errE = String(e && e.message); }
   const eE = diffManifests(bE, snapshotAll(F));

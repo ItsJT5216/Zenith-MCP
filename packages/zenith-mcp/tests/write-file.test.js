@@ -50,7 +50,7 @@ describe('write_file findResumeOffset (internal logic via append)', () => {
     });
 
     afterEach(() => {
-        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(repoDir, { recursive: true, force: true }); } catch { /* best-effort cleanup: a temp dir that cannot be removed must not fail the test */ }
     });
 
     it('creates a new file and returns "File written."', async () => {

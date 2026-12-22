@@ -14,7 +14,6 @@ import {
     upsertFile,
     insertEdge,
     getUnresolvedEdges,
-    findSymbolByNameUnique,
     updateSymbolExtras,
 } from '../dist/core/db-adapter.js';
 import { resolveEdgeTargets } from '../dist/core/indexing/resolve.js';

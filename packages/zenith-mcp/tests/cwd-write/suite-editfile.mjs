@@ -29,7 +29,7 @@ export async function runEditFileSuite(server, F, rec, cov, ctx) {
     } else if (r.isError) { status = 'operation-error'; reason = 'unexpected tool error: ' + (r.text || '').slice(0, 160); }
     else if (opts.expectContent != null && opts.expectedAbs) {
       let onDisk = null;
-      try { onDisk = fs.readFileSync(opts.expectedAbs, 'utf8'); } catch {}
+      try { onDisk = fs.readFileSync(opts.expectedAbs, 'utf8'); } catch { /* missing or unreadable file: onDisk stays null and fails the content check */ }
       const crossMut = effects.some(e => e.project !== opts.expectedProject);
       if (onDisk === opts.expectContent && !crossMut) { status = 'correct'; reason = 'exact edited content + siblings unchanged'; }
       else if (onDisk !== opts.expectContent) { status = 'operation-error'; reason = 'edited content mismatch'; }
@@ -37,7 +37,7 @@ export async function runEditFileSuite(server, F, rec, cov, ctx) {
     } else if (opts.dryRunNoWrite && opts.expectedAbs) {
       // dryRun: file must be UNCHANGED (still its original content)
       let onDisk = null;
-      try { onDisk = fs.readFileSync(opts.expectedAbs, 'utf8'); } catch {}
+      try { onDisk = fs.readFileSync(opts.expectedAbs, 'utf8'); } catch { /* missing or unreadable file: onDisk stays null and fails the unchanged check */ }
       const hasPreview = (r.text || '').trim().length > 0;
       if (effects.length === 0 && onDisk === opts.unchangedContent && hasPreview) { status = 'ok'; reason = 'dryRun produced a diff without writing'; }
       else { status = 'operation-error'; reason = 'dryRun mutated the file or produced no diff'; }

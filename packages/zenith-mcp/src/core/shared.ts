@@ -174,8 +174,12 @@ export class BM25Index {
             const tfMap = new Map<string, number>();
             for (const token of tokens) tfMap.set(token, (tfMap.get(token) || 0) + 1);
             for (const [term, count] of tfMap) {
-                if (!this._postingLists.has(term)) this._postingLists.set(term, new Map());
-                this._postingLists.get(term)!.set(doc.id, count);
+                let termPosting = this._postingLists.get(term);
+                if (!termPosting) {
+                    termPosting = new Map();
+                    this._postingLists.set(term, termPosting);
+                }
+                termPosting.set(doc.id, count);
                 this._termTotalFreqs.set(term, (this._termTotalFreqs.get(term) || 0) + count);
             }
         }
@@ -187,7 +191,7 @@ export class BM25Index {
             this._idfCache.set(term, Math.log((this._totalDocs - df + 0.5) / (df + 0.5) + 1));
         }
         for (const [term, posting] of this._postingLists) {
-            const totalTf = this._termTotalFreqs.get(term)!;
+            const totalTf = this._termTotalFreqs.get(term) ?? 0;
             const nDocs = posting.size;
             if (totalTf === 0 || nDocs <= 1) {
                 this._termEntropy.set(term, 0);
@@ -224,11 +228,11 @@ export class BM25Index {
         const scores = new Map<string, number>();
         for (const [term, qtf] of qtfMap) {
             const weight = termWeights.get(term);
-            if (weight === undefined) continue;
+            const posting = this._postingLists.get(term);
+            if (weight === undefined || posting === undefined) continue;
             const w = weight * qtf;
-            const posting = this._postingLists.get(term)!;
             for (const [docId, tf] of posting) {
-                const dl = this._docLengths.get(docId)!;
+                const dl = this._docLengths.get(docId) ?? NaN;
                 const K = k1 * (1 - b + b * (dl / avgdl));
                 const tfComponent = 1 / (1 + Math.exp(-k1 * (tf - K / 2) / K));
                 scores.set(docId, (scores.get(docId) || 0) + w * tfComponent);
@@ -460,7 +464,7 @@ export async function ripgrepSearch(rootPath: string, options: {
                             results.push({ file: filePath, line: d.line_number, content: d.lines?.text?.replace(/\n$/, '') || '', isContext: true });
                         }
                     }
-                } catch (_err) { }
+                } catch { }
             }
         });
         proc.stderr.on('data', (chunk) => { stderr += chunk.toString(); });

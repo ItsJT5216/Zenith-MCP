@@ -7,8 +7,8 @@
 //   * the two rules the repo already states in AGENTS.md and enforces by hand:
 //       - no non-null assertions (Rule 6)
 //       - no `any`
-//   * unused variables in test files are warnings, not errors, so the first run
-//     does not fail on test scaffolding; tighten to "error" once the backlog is clear
+//   * unused variables are errors everywhere, test files included (`_`-prefixed
+//     names are still allowed in tests and scripts)
 //
 // The CI workflow runs `pnpm exec eslint .` only when this file exists.
 import js from '@eslint/js';
@@ -49,17 +49,17 @@ export default tseslint.config(
     },
   },
 
-  // Test code: unused bindings are a warning for now (tsc does not check the JS tests).
+  // Test code: unused bindings are errors (tsc does not check the JS tests, so lint is the only check).
   {
     files: ['packages/*/tests/**/*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}'],
     rules: {
-      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
   {
     files: ['packages/*/tests/**/*.{ts,mts,cts}', 'scripts/**/*.{ts,mts,cts}'],
     rules: {
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
 );

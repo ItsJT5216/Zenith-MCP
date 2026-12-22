@@ -27,7 +27,7 @@ class ContinueDevAdapter extends MCPConfigAdapter {
   }
 
   writeConfig(data: Record<string, unknown>) {
-    const p = this.configPath()!;
+    const p = this.configPath();
     this.backup(p);
     mkdirSync(join(p, ".."), { recursive: true });
     writeYaml(p, data);

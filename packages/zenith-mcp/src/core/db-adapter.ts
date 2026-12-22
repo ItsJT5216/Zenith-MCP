@@ -1,4 +1,4 @@
-import { DatabaseSync, StatementSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
 
 // ---------------------------------------------------------------------------
 // DbConnection — opaque handle wrapping the driver
@@ -141,9 +141,9 @@ export function initSymbolSchema(conn: DbConnection): void {
     // Schema migrations
     try {
         db.exec('ALTER TABLE versions ADD COLUMN line INTEGER');
-    } catch (error: any) {
+    } catch (error: unknown) {
         // Only tolerate "column already exists" errors
-        const msg = error?.message || String(error);
+        const msg = (error instanceof Error && error.message) || String(error);
         if (!msg.includes('duplicate column') && !msg.includes('already exists')) {
             console.error('Unexpected error adding column "line" to versions table:', msg);
             console.error('SQL: ALTER TABLE versions ADD COLUMN line INTEGER');
@@ -153,9 +153,9 @@ export function initSymbolSchema(conn: DbConnection): void {
 
     try {
         db.exec('ALTER TABLE versions ADD COLUMN text_hash TEXT');
-    } catch (error: any) {
+    } catch (error: unknown) {
         // Only tolerate "column already exists" errors
-        const msg = error?.message || String(error);
+        const msg = (error instanceof Error && error.message) || String(error);
         if (!msg.includes('duplicate column') && !msg.includes('already exists')) {
             console.error('Unexpected error adding column "text_hash" to versions table:', msg);
             console.error('SQL: ALTER TABLE versions ADD COLUMN text_hash TEXT');
@@ -165,9 +165,9 @@ export function initSymbolSchema(conn: DbConnection): void {
 
     try {
         db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_versions_dedup ON versions(symbol_name, file_path, text_hash, session_id)');
-    } catch (error: any) {
+    } catch (error: unknown) {
         // Only tolerate "index already exists" or constraint violation errors
-        const msg = error?.message || String(error);
+        const msg = (error instanceof Error && error.message) || String(error);
         if (!msg.includes('already exists') && !msg.includes('UNIQUE constraint failed') && !msg.includes('duplicate')) {
             console.error('Unexpected error creating index "idx_versions_dedup":', msg);
             console.error('SQL: CREATE UNIQUE INDEX IF NOT EXISTS idx_versions_dedup ON versions(symbol_name, file_path, text_hash, session_id)');
@@ -667,7 +667,7 @@ export function getVersionHistory(
     filePath?: string
 ): { id: number; symbol_name: string; file_path: string | null; created_at: number; text_hash: string | null }[] {
     let sql = 'SELECT id, symbol_name, file_path, created_at, text_hash FROM versions WHERE symbol_name = ? AND session_id = ?';
-    const params: any[] = [symbolName, sessionId];
+    const params: string[] = [symbolName, sessionId];
     if (filePath) {
         sql += ' AND file_path = ?';
         params.push(filePath);
@@ -1027,7 +1027,7 @@ export function execRaw(conn: DbConnection, sql: string): void {
  * Bypasses the statement cache to avoid pollution from ad-hoc queries.
  * Use ONLY in tests for assertions — production code should use dedicated adapter functions.
  */
-export function queryRaw(conn: DbConnection, sql: string, ...params: any[]): any[] {
+export function queryRaw(conn: DbConnection, sql: string, ...params: SQLInputValue[]): Record<string, SQLOutputValue>[] {
     return handle(conn).prepare(sql).all(...params);
 }
 
